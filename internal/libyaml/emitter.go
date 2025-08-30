@@ -127,8 +127,8 @@ type Emitter struct {
 	whitespace bool // If the last character was a whitespace?
 	indention  bool // If the last character was an indentation character (' ', '-', '?', ':')?
 
-	// OpenEnded is true if an explicit document end is required.
-	OpenEnded bool
+	// EndType records how the preceding document ended.
+	EndType EndType
 
 	space_above bool // Is there's an empty line above?
 	foot_indent int  // The indent used to write the foot comment above, or -1 if none.
@@ -416,6 +416,7 @@ func (emitter *Emitter) needMoreEvents() bool {
 
 // Expect STREAM-START.
 func (emitter *Emitter) emitStreamStart(event *Event) error {
+	emitter.EndType = END_EXPLICIT_TYPE
 	if event.Type != STREAM_START_EVENT {
 		return EmitterError{
 			Message: "expected STREAM-START",
@@ -489,15 +490,16 @@ func (emitter *Emitter) emitDocumentStart(event *Event, first bool) error {
 			implicit = false
 		}
 
-		if emitter.OpenEnded && (event.versionDirective != nil || len(event.tagDirectives) > 0) {
+		if emitter.EndType != END_EXPLICIT_TYPE &&
+			(event.versionDirective != nil || len(event.tagDirectives) > 0) {
 			if err := emitter.writeIndicator([]byte("..."), true, false, false); err != nil {
 				return err
 			}
-			emitter.OpenEnded = false
 			if err := emitter.writeIndent(); err != nil {
 				return err
 			}
 		}
+		emitter.EndType = END_EXPLICIT_TYPE
 
 		if event.versionDirective != nil {
 			implicit = false
@@ -560,16 +562,16 @@ func (emitter *Emitter) emitDocumentStart(event *Event, first bool) error {
 		}
 
 		emitter.state = EMIT_DOCUMENT_CONTENT_STATE
-		emitter.OpenEnded = false
+		emitter.EndType = END_EXPLICIT_TYPE
 		return nil
 	}
 
 	if event.Type == STREAM_END_EVENT {
-		if emitter.OpenEnded {
+		if emitter.EndType == END_IMPLICIT_WITH_TRAILING_TYPE {
 			if err := emitter.writeIndicator([]byte("..."), true, false, false); err != nil {
 				return err
 			}
-			emitter.OpenEnded = false
+			emitter.EndType = END_EXPLICIT_TYPE
 			if err := emitter.writeIndent(); err != nil {
 				return err
 			}
@@ -626,10 +628,12 @@ func (emitter *Emitter) emitDocumentEnd(event *Event) error {
 		if err := emitter.writeIndicator([]byte("..."), true, false, false); err != nil {
 			return err
 		}
-		emitter.OpenEnded = false
+		emitter.EndType = END_EXPLICIT_TYPE
 		if err := emitter.writeIndent(); err != nil {
 			return err
 		}
+	} else if emitter.EndType == END_EXPLICIT_TYPE {
+		emitter.EndType = END_IMPLICIT_TYPE
 	}
 	if err := emitter.flush(); err != nil {
 		return err
@@ -2175,7 +2179,7 @@ func (emitter *Emitter) writeBlockScalarHints(value []byte) error {
 		}
 	}
 
-	emitter.OpenEnded = false
+	emitter.EndType = END_EXPLICIT_TYPE
 
 	var chomp_hint [1]byte
 	if len(value) == 0 {
@@ -2189,7 +2193,7 @@ func (emitter *Emitter) writeBlockScalarHints(value []byte) error {
 			chomp_hint[0] = '-'
 		} else if i == 0 {
 			chomp_hint[0] = '+'
-			emitter.OpenEnded = true
+			emitter.EndType = END_IMPLICIT_WITH_TRAILING_TYPE
 		} else {
 			i--
 			for value[i]&0xC0 == 0x80 {
@@ -2197,7 +2201,7 @@ func (emitter *Emitter) writeBlockScalarHints(value []byte) error {
 			}
 			if isLineBreak(value, i) {
 				chomp_hint[0] = '+'
-				emitter.OpenEnded = true
+				emitter.EndType = END_IMPLICIT_WITH_TRAILING_TYPE
 			}
 		}
 	}
