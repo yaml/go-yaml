@@ -1,5 +1,3 @@
-TestYAMLSuite/27NA/EventComparisonTest
-TestYAMLSuite/27NA/LoadTest
 TestYAMLSuite/2JQS/LoadTest
 TestYAMLSuite/2LFX/EventComparisonTest
 TestYAMLSuite/2LFX/LoadTest
@@ -11,11 +9,9 @@ TestYAMLSuite/6BFJ/LoadTest
 TestYAMLSuite/6LVF/EventComparisonTest
 TestYAMLSuite/6LVF/LoadTest
 TestYAMLSuite/6PBE/LoadTest
-TestYAMLSuite/6ZKB/EventComparisonTest
 TestYAMLSuite/6ZKB/LoadTest
 TestYAMLSuite/8XYN/EventComparisonTest
 TestYAMLSuite/8XYN/LoadTest
-TestYAMLSuite/9DXL/EventComparisonTest
 TestYAMLSuite/9DXL/LoadTest
 TestYAMLSuite/9MMW/LoadTest
 TestYAMLSuite/BEC7/EventComparisonTest
@@ -35,8 +31,6 @@ TestYAMLSuite/MUS6-05/LoadTest
 TestYAMLSuite/MUS6-06/EventComparisonTest
 TestYAMLSuite/MUS6-06/LoadTest
 TestYAMLSuite/Q9WF/LoadTest
-TestYAMLSuite/RTP8/EventComparisonTest
-TestYAMLSuite/RTP8/LoadTest
 TestYAMLSuite/RZP5/LoadTest
 TestYAMLSuite/S98Z/EventComparisonTest
 TestYAMLSuite/S98Z/LoadTest
