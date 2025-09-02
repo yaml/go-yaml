@@ -9,17 +9,13 @@ TestYAMLSuite/6BFJ/LoadTest
 TestYAMLSuite/6LVF/EventComparisonTest
 TestYAMLSuite/6LVF/LoadTest
 TestYAMLSuite/6PBE/LoadTest
-TestYAMLSuite/6ZKB/LoadTest
 TestYAMLSuite/8XYN/EventComparisonTest
 TestYAMLSuite/8XYN/LoadTest
-TestYAMLSuite/9DXL/LoadTest
 TestYAMLSuite/9MMW/LoadTest
 TestYAMLSuite/BEC7/EventComparisonTest
 TestYAMLSuite/BEC7/LoadTest
 TestYAMLSuite/DK95-01/EventComparisonTest
 TestYAMLSuite/DK95-01/LoadTest
-TestYAMLSuite/DK95-07/EventComparisonTest
-TestYAMLSuite/DK95-07/LoadTest
 TestYAMLSuite/F8F9/NodeRoundTripTest
 TestYAMLSuite/KK5P/LoadTest
 TestYAMLSuite/LX3P/LoadTest
