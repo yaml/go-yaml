@@ -60,6 +60,20 @@ type Constructor struct {
 	mergePlugin  MergeKeyPlugin
 	mergeConfig  MergeKeyConfig
 	mergeAliases map[*Node]*Node
+
+	// customUnmarshalers holds the per-type overrides from the options.
+	customUnmarshalers map[reflect.Type]CustomUnmarshaler
+	// substituted holds pointers to the values which are being constructed
+	// from a node supplied with SubstituteError.Once.
+	substituted map[any]bool
+	// customDepth counts the custom unmarshalers which are being called.
+	customDepth int
+	// fieldNames is set while constructing the names of struct fields.
+	fieldNames bool
+	// inlined holds pointers to the inlined structs being constructed.
+	inlined map[any]bool
+	// structs resolves struct metadata with regard to customUnmarshalers.
+	structs *structInfoCache
 }
 
 // NewConstructor creates a new Constructor initialized with the provided
@@ -79,6 +93,9 @@ func NewConstructor(opts *Options) *Constructor {
 		formatError:    opts.FormatLoadError,
 		mergePlugin:    plugin,
 		mergeConfig:    plugin.MergeKeyConfig(),
+
+		customUnmarshalers: opts.CustomUnmarshalers,
+		structs:            newStructInfoCache(opts.CustomUnmarshalers),
 	}
 }
 
@@ -627,6 +644,14 @@ func (c *Constructor) sequence(n *Node, out reflect.Value) (good bool) {
 	return true
 }
 
+// resolveMerges resolves the merge directives of n.
+// Custom unmarshalers for strings do not apply to the keys of structs.
+func (c *Constructor) resolveMerges(n *Node, keyType reflect.Type, isStruct bool) *Node {
+	c.fieldNames = isStruct
+	defer func() { c.fieldNames = false }()
+	return c.effectiveMapping(n, keyType)
+}
+
 // mapping constructs a MappingNode into a Go map, struct, or interface.
 // It handles key uniqueness checking, merge keys, and type-appropriate
 // map construction (string-keyed vs general).
@@ -644,7 +669,7 @@ func (c *Constructor) mapping(n *Node, out reflect.Value) (good bool) {
 		}
 	}
 	original := n
-	n = c.effectiveMapping(n, keyType)
+	n = c.resolveMerges(n, keyType, out.Kind() == reflect.Struct)
 	if n == nil {
 		return false
 	}
@@ -696,6 +721,10 @@ func (c *Constructor) mapping(n *Node, out reflect.Value) (good bool) {
 			if kkind == reflect.Map || kkind == reflect.Slice {
 				c.failUnhashableKey(k.Interface(), n.Content[i])
 			}
+			if kkind == reflect.Struct || kkind == reflect.Array {
+				// These may hold unhashable values in interfaces.
+				c.checkMergeKey(k.Interface(), n.Content[i])
+			}
 			e := reflect.New(et).Elem()
 			if c.Construct(n.Content[i+1], e) || n.Content[i+1].ShortTag() == nullTag && (mapIsNew || !out.MapIndex(k).IsValid()) {
 				out.SetMapIndex(k, e)
@@ -715,7 +744,7 @@ func (c *Constructor) mapping(n *Node, out reflect.Value) (good bool) {
 // It handles field matching by name, inline fields, inline maps, merge keys,
 // and enforces known fields and unique keys when configured.
 func (c *Constructor) mappingStruct(n, original *Node, out reflect.Value) (good bool) {
-	sinfo, err := getStructInfo(out.Type())
+	sinfo, err := c.structs.get(out.Type(), nil)
 	if err != nil {
 		panic(err)
 	}
@@ -729,9 +758,10 @@ func (c *Constructor) mappingStruct(n, original *Node, out reflect.Value) (good 
 
 	for _, index := range sinfo.InlineConstructors {
 		field := c.fieldByIndex(original, out, index)
-		c.prepare(original, field)
+		c.constructInline(original, field)
 	}
 
+	inlined := len(c.inlined) > 0 && c.inlined[out.Addr().Interface()]
 	var doneFields []bool
 	if c.UniqueKeys {
 		doneFields = make([]bool, len(sinfo.FieldsList))
@@ -740,11 +770,14 @@ func (c *Constructor) mappingStruct(n, original *Node, out reflect.Value) (good 
 	l := len(n.Content)
 	for i := 0; i < l; i += 2 {
 		ni := n.Content[i]
-		if !c.Construct(ni, name) {
+		if !c.constructFieldName(ni, name) {
 			continue
 		}
 		sname := name.String()
 		if info, ok := sinfo.FieldsMap[sname]; ok {
+			if info.Custom {
+				continue // Constructed above
+			}
 			if c.UniqueKeys {
 				if doneFields[info.Id] {
 					c.TypeErrors = append(c.TypeErrors, c.formatConstructorError(
@@ -769,7 +802,7 @@ func (c *Constructor) mappingStruct(n, original *Node, out reflect.Value) (good 
 			value := reflect.New(elemType).Elem()
 			c.Construct(n.Content[i+1], value)
 			inlineMap.SetMapIndex(name, value)
-		} else if c.KnownFields {
+		} else if c.KnownFields && !inlined {
 			c.TypeErrors = append(c.TypeErrors, c.formatConstructorError(
 				fmt.Errorf("field %s not found in type %s", name.String(), out.Type()),
 				Mark{Line: ni.Line, Column: ni.Column},
@@ -845,6 +878,10 @@ func (c *Constructor) prepare(n *Node, out reflect.Value) (newout reflect.Value,
 		}
 		if out.CanAddr() {
 			outi := out.Addr().Interface()
+			// Custom unmarshalers take precedence over the type's methods.
+			if u := c.customUnmarshalers[out.Type()]; u != nil && !c.fieldNames && !c.substituted[outi] {
+				return out, true, c.callCustomUnmarshaler(n, out, u)
+			}
 			// Check for libyaml.constructor
 			if u, ok := outi.(constructor); ok {
 				good = c.callConstructor(n, u)
@@ -895,7 +932,11 @@ func (c *Constructor) fieldByIndex(n *Node, v reflect.Value, index []int) (field
 // callConstructor invokes the UnmarshalYAML method on a value implementing
 // the constructor interface, handling errors appropriately.
 func (c *Constructor) callConstructor(n *Node, u constructor) (good bool) {
-	err := u.UnmarshalYAML(n)
+	return c.constructorResult(n, u.UnmarshalYAML(n))
+}
+
+// constructorResult records the error returned by an unmarshaler for n.
+func (c *Constructor) constructorResult(n *Node, err error) (good bool) {
 	switch e := err.(type) {
 	case nil:
 		return true
@@ -909,6 +950,67 @@ func (c *Constructor) callConstructor(n *Node, u constructor) (good bool) {
 		))
 		return false
 	}
+}
+
+// callCustomUnmarshaler invokes a custom unmarshaler for the addressable value
+// out, and continues construction when it returns a [SubstituteError].
+func (c *Constructor) callCustomUnmarshaler(n *Node, out reflect.Value, u CustomUnmarshaler) (good bool) {
+	c.customDepth++
+	defer func() { c.customDepth-- }()
+	if c.customDepth > maxCustomDepth {
+		Fail(c.formatConstructorError(
+			fmt.Errorf("custom unmarshaler for %s: nested too deeply", out.Type()),
+			Mark{Line: n.Line, Column: n.Column}))
+	}
+
+	outi := out.Addr().Interface()
+	err := u(outi, n)
+	var substitute *SubstituteError
+	if !errors.As(err, &substitute) {
+		return c.constructorResult(n, err)
+	}
+	node, target, err := substitute.apply(n, out)
+	if err != nil {
+		return c.constructorResult(n, fmt.Errorf("custom unmarshaler for %s: %w", out.Type(), err))
+	}
+	if substitute.Once {
+		if c.substituted == nil {
+			c.substituted = make(map[any]bool)
+		}
+		c.substituted[outi] = true
+		defer delete(c.substituted, outi)
+	}
+	// Containers omit elements which are not good, as they do for null.
+	// Here the unmarshaler has been called for the element, so keep it.
+	return c.Construct(node, target) || isNull(node)
+}
+
+// constructFieldName constructs the name of a struct field.
+// Custom unmarshalers for strings do not apply to it.
+func (c *Constructor) constructFieldName(n *Node, name reflect.Value) (good bool) {
+	c.fieldNames = true
+	defer func() { c.fieldNames = false }()
+	return c.Construct(n, name)
+}
+
+// constructInline constructs an inlined struct field from the mapping of the
+// enclosing struct, which reports the fields unknown to both.
+func (c *Constructor) constructInline(n *Node, field reflect.Value) {
+	for field.Kind() == reflect.Pointer {
+		if field.IsNil() {
+			field.Set(reflect.New(field.Type().Elem()))
+		}
+		field = field.Elem()
+	}
+	if c.structs.hasCustom(field.Type()) {
+		if c.inlined == nil {
+			c.inlined = make(map[any]bool)
+		}
+		ptr := field.Addr().Interface()
+		c.inlined[ptr] = true
+		defer delete(c.inlined, ptr)
+	}
+	c.prepare(n, field)
 }
 
 // callLegacyConstructor invokes the UnmarshalYAML method on a value

@@ -10,6 +10,7 @@ package libyaml
 import (
 	"errors"
 	"fmt"
+	"reflect"
 )
 
 // Options holds configuration for both loading and dumping YAML.
@@ -58,6 +59,13 @@ type Options struct {
 	// AliasData supplies per-stream anchor policy. Nil selects ordinary
 	// document-scoped anchors, rather than disabling aliases.
 	AliasData AliasDataPlugin
+
+	// CustomUnmarshalers maps types to functions which construct them.
+	CustomUnmarshalers map[reflect.Type]CustomUnmarshaler
+	// CustomMarshalers maps types to functions which represent them.
+	CustomMarshalers map[reflect.Type]CustomMarshaler
+	// ownCustomTypes is set if these maps are not shared.
+	ownCustomTypes bool
 
 	// IndentConfig enables tab-aware structural indentation.
 	IndentConfig *IndentConfig

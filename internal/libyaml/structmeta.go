@@ -39,6 +39,9 @@ type structInfo struct {
 	// InlineConstructors holds indexes to inlined fields that
 	// contain constructor values.
 	InlineConstructors [][]int
+
+	// InlineTypes holds the types of the inlined structs, at any depth.
+	InlineTypes []reflect.Type
 }
 
 // fieldInfo holds information about a single struct field.
@@ -46,7 +49,10 @@ type fieldInfo struct {
 	Key       string
 	Num       int
 	OmitEmpty bool
-	Flow      bool
+	// Custom is set for the fields of an inlined struct which is constructed by
+	// a custom unmarshaler. Only Key is valid for them.
+	Custom bool
+	Flow   bool
 	// Id holds the unique field identifier, so we can cheaply
 	// check for field duplicates without maintaining an extra map.
 	Id int
@@ -111,14 +117,77 @@ func isYAMLNodePkg(pkg string) bool {
 // getStructInfo returns cached information about a struct type's fields.
 // It parses struct tags and builds a map of field names to field info.
 func getStructInfo(st reflect.Type) (*structInfo, error) {
-	return getStructInfoRec(st, nil)
+	return (*structInfoCache)(nil).get(st, nil)
 }
 
-func getStructInfoRec(st reflect.Type, inProgress map[reflect.Type]bool) (*structInfo, error) {
+// structInfoCache holds struct metadata which depends on a set of custom
+// unmarshalers, since inlined types with one are not flattened.
+// A nil cache uses the shared metadata, which ignores custom unmarshalers.
+type structInfoCache struct {
+	custom  map[reflect.Type]CustomUnmarshaler
+	structs map[reflect.Type]*structInfo
+}
+
+// newStructInfoCache returns a cache for the given custom unmarshalers, or nil
+// if there are none.
+func newStructInfoCache(custom map[reflect.Type]CustomUnmarshaler) *structInfoCache {
+	if len(custom) == 0 {
+		return nil
+	}
+	return &structInfoCache{custom: custom}
+}
+
+// load returns the cached metadata for st, or nil.
+func (s *structInfoCache) load(st reflect.Type) *structInfo {
+	if s != nil {
+		if sinfo := s.structs[st]; sinfo != nil {
+			return sinfo
+		}
+	}
 	fieldMapMutex.RLock()
-	sinfo, found := structMap[st]
+	sinfo := structMap[st]
 	fieldMapMutex.RUnlock()
-	if found {
+	if sinfo == nil || s.appliesTo(sinfo) {
+		return nil
+	}
+	return sinfo
+}
+
+// store caches the metadata for st. It is shared unless it depends on the
+// custom unmarshalers.
+func (s *structInfoCache) store(st reflect.Type, sinfo *structInfo) {
+	if s.appliesTo(sinfo) {
+		if s.structs == nil {
+			s.structs = make(map[reflect.Type]*structInfo)
+		}
+		s.structs[st] = sinfo
+		return
+	}
+	fieldMapMutex.Lock()
+	defer fieldMapMutex.Unlock()
+	structMap[st] = sinfo
+}
+
+// appliesTo reports whether sinfo depends on the custom unmarshalers.
+func (s *structInfoCache) appliesTo(sinfo *structInfo) bool {
+	if s != nil {
+		for _, t := range sinfo.InlineTypes {
+			if s.custom[t] != nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (s *structInfoCache) hasCustom(t reflect.Type) bool {
+	return s != nil && s.custom[t] != nil
+}
+
+// get returns the metadata for st, computing it on a cache miss.
+// inProgress holds the enclosing types, to detect recursive inlining.
+func (s *structInfoCache) get(st reflect.Type, inProgress map[reflect.Type]bool) (*structInfo, error) {
+	if sinfo := s.load(st); sinfo != nil {
 		return sinfo, nil
 	}
 	if inProgress[st] {
@@ -135,6 +204,7 @@ func getStructInfoRec(st reflect.Type, inProgress map[reflect.Type]bool) (*struc
 	fieldsList := make([]fieldInfo, 0, n)
 	inlineMap := -1
 	inlineConstructors := [][]int(nil)
+	inlineTypes := []reflect.Type(nil)
 	for i := 0; i != n; i++ {
 		field := st.Field(i)
 		if field.PkgPath != "" && !field.Anonymous {
@@ -188,15 +258,38 @@ func getStructInfoRec(st reflect.Type, inProgress map[reflect.Type]bool) (*struc
 					return nil, errors.New("option ,inline may only be used on a struct or map field")
 				}
 				// Retain v3 hooks here so construction reports a migration error.
-				if reflect.PointerTo(ftype).Implements(constructorType) || v3NodeHook(reflect.PointerTo(ftype)) != nil {
+				inlineTypes = append(inlineTypes, ftype)
+				if s.hasCustom(ftype) {
+					sinfo, err := s.get(ftype, inProgress)
+					if err != nil {
+						return nil, err
+					}
+					for key := range sinfo.FieldsMap {
+						if _, found := fieldsMap[key]; found {
+							return nil, errors.New("duplicated key '" + key + "' in struct " + st.String())
+						}
+						fieldsMap[key] = fieldInfo{Key: key, Custom: true}
+					}
+					inlineConstructors = append(inlineConstructors, []int{i})
+				} else if reflect.PointerTo(ftype).Implements(constructorType) || v3NodeHook(reflect.PointerTo(ftype)) != nil {
 					inlineConstructors = append(inlineConstructors, []int{i})
 				} else {
-					sinfo, err := getStructInfoRec(ftype, inProgress)
+					sinfo, err := s.get(ftype, inProgress)
 					if err != nil {
 						return nil, err
 					}
 					for _, index := range sinfo.InlineConstructors {
 						inlineConstructors = append(inlineConstructors, append([]int{i}, index...))
+					}
+					inlineTypes = append(inlineTypes, sinfo.InlineTypes...)
+					for key, finfo := range sinfo.FieldsMap {
+						if !finfo.Custom {
+							continue
+						}
+						if _, found := fieldsMap[key]; found {
+							return nil, errors.New("duplicated key '" + key + "' in struct " + st.String())
+						}
+						fieldsMap[key] = finfo
 					}
 					for _, finfo := range sinfo.FieldsList {
 						if _, found := fieldsMap[finfo.Key]; found {
@@ -225,7 +318,7 @@ func getStructInfoRec(st reflect.Type, inProgress map[reflect.Type]bool) (*struc
 			info.Key = strings.ToLower(field.Name)
 		}
 
-		if _, found = fieldsMap[info.Key]; found {
+		if _, found := fieldsMap[info.Key]; found {
 			msg := "duplicated key '" + info.Key + "' in struct " + st.String()
 			return nil, errors.New(msg)
 		}
@@ -235,15 +328,14 @@ func getStructInfoRec(st reflect.Type, inProgress map[reflect.Type]bool) (*struc
 		fieldsMap[info.Key] = info
 	}
 
-	sinfo = &structInfo{
+	sinfo := &structInfo{
 		FieldsMap:          fieldsMap,
 		FieldsList:         fieldsList,
 		InlineMap:          inlineMap,
 		InlineConstructors: inlineConstructors,
+		InlineTypes:        inlineTypes,
 	}
 
-	fieldMapMutex.Lock()
-	structMap[st] = sinfo
-	fieldMapMutex.Unlock()
+	s.store(st, sinfo)
 	return sinfo, nil
 }

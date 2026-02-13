@@ -21,6 +21,9 @@
 //   - Disable merging, combine repeated directives, and select conflict policy
 //   - Replace the mapping merge algorithm with a third-party implementation
 //
+// Custom-Type plugin (plugin/customtype), API custom-type:
+//   - Load and dump Go types, including interfaces, with external functions
+//
 // Tab indentation plugin (plugin/tabindent), API tab-indent:
 //   - Tab-aware structural indentation for loading and dumping
 //

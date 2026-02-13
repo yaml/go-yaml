@@ -34,6 +34,8 @@ type Representer struct {
 	flowSimpleCollections bool
 	quotePreference       QuoteStyle
 	formatDumpError       func(*DumpError) string
+	customMarshalers      map[reflect.Type]CustomMarshaler
+	customDepth           int
 }
 
 // NewRepresenter creates a new YAML representer with the given options.
@@ -46,6 +48,7 @@ func NewRepresenter(opts *Options) *Representer {
 		flowSimpleCollections: opts.FlowSimpleCollections,
 		quotePreference:       opts.QuotePreference,
 		formatDumpError:       opts.FormatDumpError,
+		customMarshalers:      opts.CustomMarshalers,
 	}
 }
 
@@ -77,9 +80,25 @@ var base60float = regexp.MustCompile(`^[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+(?:\.[0
 // represent is the core conversion method that handles the actual
 // type-specific conversion from Go values to YAML nodes.
 func (r *Representer) represent(tag string, in reflect.Value) *Node {
+	return r.representExcept(tag, in, nil)
+}
+
+// representExcept is represent, ignoring the custom marshaler for except.
+// This allows a custom marshaler to return a value of the type it handles.
+func (r *Representer) representExcept(tag string, in reflect.Value, except reflect.Type) *Node {
 	tag = shortTag(tag)
 	if !in.IsValid() || in.Kind() == reflect.Pointer && in.IsNil() {
 		return r.nilv()
+	}
+	if len(r.customMarshalers) > 0 {
+		if node := r.representCustom(tag, in, except); node != nil {
+			return node
+		}
+		if in.Kind() == reflect.Interface && !in.IsNil() {
+			if node := r.representCustom(tag, in.Elem(), except); node != nil {
+				return node
+			}
+		}
 	}
 	iface := in.Interface()
 	switch value := iface.(type) {
@@ -118,11 +137,11 @@ func (r *Representer) represent(tag string, in reflect.Value) *Node {
 	}
 	switch in.Kind() {
 	case reflect.Interface:
-		return r.represent(tag, in.Elem())
+		return r.representExcept(tag, in.Elem(), except)
 	case reflect.Map:
 		return r.mapv(tag, in)
 	case reflect.Pointer:
-		return r.represent(tag, in.Elem())
+		return r.representExcept(tag, in.Elem(), except)
 	case reflect.Struct:
 		return r.structv(tag, in)
 	case reflect.Slice, reflect.Array:
@@ -146,6 +165,41 @@ func (r *Representer) represent(tag string, in reflect.Value) *Node {
 		)
 		return nil // unreachable; failDumpf always panics
 	}
+}
+
+// representCustom calls the custom marshaler for in or the value it points to.
+// It returns nil if there is none, or if it is the one for except.
+func (r *Representer) representCustom(tag string, in reflect.Value, except reflect.Type) *Node {
+	typ := in.Type()
+	if typ.Kind() == reflect.Pointer {
+		typ = typ.Elem()
+	}
+	marshaler := r.customMarshalers[typ]
+	if marshaler == nil || typ == except {
+		return nil
+	}
+	if in.Kind() == reflect.Pointer {
+		if in.IsNil() {
+			return r.nilv()
+		}
+		in = in.Elem()
+	}
+	if in.Kind() == reflect.Interface &&
+		(in.IsNil() || in.Elem().Kind() == reflect.Pointer && in.Elem().IsNil()) {
+		return r.nilv()
+	}
+
+	r.customDepth++
+	defer func() { r.customDepth-- }()
+	if r.customDepth > maxCustomDepth {
+		failDumpf(RepresenterStage, r.formatDumpError,
+			"custom marshaler for %s: nested too deeply", typ)
+	}
+	v, err := marshaler(in.Interface())
+	if err != nil {
+		failDump(RepresenterStage, err, r.formatDumpError)
+	}
+	return r.representExcept(tag, reflect.ValueOf(v), typ)
 }
 
 // mapv converts a Go map to a YAML mapping node with sorted keys.
@@ -206,7 +260,8 @@ func (r *Representer) structv(tag string, in reflect.Value) *Node {
 		if info.OmitEmpty && isZero(value) {
 			continue
 		}
-		content = append(content, r.represent("", reflect.ValueOf(info.Key)))
+		// Custom marshalers for strings do not apply to field names.
+		content = append(content, r.stringv("", reflect.ValueOf(info.Key)))
 		r.flow = info.Flow
 		content = append(content, r.represent("", value))
 		r.flow = false
@@ -226,7 +281,7 @@ func (r *Representer) structv(tag string, in reflect.Value) *Node {
 						k.String(),
 					)
 				}
-				content = append(content, r.represent("", k))
+				content = append(content, r.stringv("", k))
 				r.flow = false
 				content = append(content, r.represent("", m.MapIndex(k)))
 			}

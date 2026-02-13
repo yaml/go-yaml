@@ -17,6 +17,7 @@ The current implementations are:
 | `loader-limits` | `loader-limits` | `plugin/loaderlimits` | yes |
 | `tab-indent` | `tab-indent` | `plugin/tabindent` | no |
 | `alias-data` | `alias-data` | `plugin/aliasdata` | yes |
+| `custom-type` | none; Go use only | `plugin/customtype` | no |
 
 Tab indentation is opt-in.
 Default Alias-Data behavior keeps anchors within each document; explicitly
@@ -68,6 +69,10 @@ type MergeKeyPlugin interface {
 
 type TabIndentPlugin interface {
     TabIndentConfig() IndentConfig
+}
+
+type CustomTypePlugin interface {
+    CustomTypes() []CustomType
 }
 
 type AliasDataPlugin interface {
@@ -255,6 +260,13 @@ rejects all alias references while allowing anchor declarations.
 They do not fall back to ordinary aliases.
 Merge-Key disabling forms turn off merging.
 Other APIs leave the plugin unselected.
+
+## Custom-Type plugin
+
+[Custom-Type](plugin/custom-type.md) loads and dumps Go types with functions
+registered from outside of those types.
+It can select the concrete type of an interface from the YAML content.
+It is configured from Go code only, since its settings are functions.
 
 ## Tab-indent plugin
 
