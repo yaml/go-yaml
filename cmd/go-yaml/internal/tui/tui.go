@@ -1,4 +1,5 @@
-package main
+// Package tui provides the interactive go-yaml workbench.
+package tui
 
 import (
 	"bytes"
@@ -464,7 +465,8 @@ func (m *tuiModel) View() (view string) {
 	return m.toolbar() + "\n" + m.panelsView() + "\n" + status + "\n" + hint
 }
 
-func startTUI(args []string) error {
+// Start opens the terminal interface with the supplied CLI arguments.
+func Start(args []string) error {
 	m := &tuiModel{input: textarea.New(), config: textarea.New(), output: viewport.New(30, 20), status: "Ready"}
 	m.input.CharLimit = 0
 	m.config.CharLimit = 0

@@ -1,7 +1,7 @@
 // Copyright 2026 The go-yaml Project Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package tui
 
 import (
 	"errors"

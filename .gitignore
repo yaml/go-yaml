@@ -7,3 +7,6 @@
 *.so
 
 .go-yaml/
+
+/go.work
+/go.work.sum

@@ -135,6 +135,15 @@ my $stage = "$root/.cache/cli-plugins";
 remove_tree($stage);
 make_path($stage);
 copy_tree("$root/cmd/go-yaml", $stage);
+{
+    open my $file, '<', "$stage/main.go" or die "$stage/main.go: $!";
+    local $/;
+    my $source = <$file>;
+    close $file or die "$stage/main.go: $!";
+    $source =~ s{go.yaml.in/yaml/v4/cmd/go-yaml/internal/tui}
+                {go.yaml.in/yaml/v4/plugin-cli/internal/tui}g;
+    write_file("$stage/main.go", $source);
+}
 
 run_go($stage, 'mod', 'edit', '-module=go.yaml.in/yaml/v4/plugin-cli');
 run_go($stage, 'mod', 'edit', '-go=1.24');

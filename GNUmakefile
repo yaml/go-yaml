@@ -129,22 +129,22 @@ check:
 	$(MAKE) test
 
 test-main: $(GO-DEPS)
-	go test .$(TEST-OPTS)
+	GOWORK=off go test .$(TEST-OPTS)
 	@echo 'ALL MAIN FILES PASS'
 
-test-cmd: $(GO-DEPS)
-	GOWORK=$(CURDIR)/go.work go test ./cmd/go-yaml/...$(TEST-OPTS)
+test-cmd: $(GO-DEPS) .cache/cli-work/go.work
+	GOWORK="$(CURDIR)/.cache/cli-work/go.work" go test ./cmd/go-yaml/...$(TEST-OPTS)
 	@echo 'ALL CMD FILES PASS'
 
 test-internal: $(GO-DEPS)
-	go test ./internal/...$(TEST-OPTS)
+	GOWORK=off go test ./internal/...$(TEST-OPTS)
 	@echo 'ALL INTERNAL FILES PASS'
 
-test-cover: $(GO-DEPS)
-	GOWORK=$(CURDIR)/go.work go test . $(COVER-TESTS) -vet=off --cover$(TEST-OPTS)
+test-cover: $(GO-DEPS) .cache/cli-work/go.work
+	GOWORK="$(CURDIR)/.cache/cli-work/go.work" go test . $(COVER-TESTS) -vet=off --cover$(TEST-OPTS)
 
 test-yts: $(GO-DEPS) $(YTS-DIR)
-	go test ./yts$(TEST-OPTS)
+	GOWORK=off go test ./yts$(TEST-OPTS)
 
 test-yts-all: $(GO-DEPS) $(YTS-DIR)
 	@echo 'Testing yaml-test-suite'
@@ -176,8 +176,8 @@ export GOLANGCI_LINT_CACHE := $(CURDIR)/.cache/golangci-lint
 fmt: $(GOLANGCI-LINT-VERSIONED)
 	$< fmt $(GO-FILES)
 
-lint: $(GOLANGCI-LINT-VERSIONED)
-	GOWORK=$(CURDIR)/go.work $< run $(GO-PACKAGES)
+lint: $(GOLANGCI-LINT-VERSIONED) .cache/cli-work/go.work
+	GOWORK="$(CURDIR)/.cache/cli-work/go.work" $< run $(GO-PACKAGES)
 
 lint-yaml: $(UV)
 	$(UV) tool run --from yamllint==$(YAMLLINT-VERSION) yamllint .
@@ -206,16 +206,16 @@ export GO_YAML_BUILD_PERL = $(PERL)
 REFERENCE-PARSER-LOCAL ?= 0
 export GO_YAML_REFERENCE_PARSER_LOCAL = $(REFERENCE-PARSER-LOCAL)
 
-cli: $(GO)
+cli: $(GO) .cache/cli-work/go.work
 ifneq ($(strip $(CONFIG)$(PLUGIN)$(PLUGIN-PACKAGE)),)
 cli: $(PERL)
 	go run ./util/build-cli
 else
-	GOWORK=$(CURDIR)/go.work go build -o $(CLI-BINARY) ./cmd/go-yaml
+	GOWORK="$(CURDIR)/.cache/cli-work/go.work" go build -o $(CLI-BINARY) ./cmd/go-yaml
 endif
 
-$(CLI-BINARY): $(GO)
-	GOWORK=$(CURDIR)/go.work go build -o $@ ./cmd/$@
+$(CLI-BINARY): $(GO) .cache/cli-work/go.work
+	GOWORK="$(CURDIR)/.cache/cli-work/go.work" go build -o $@ ./cmd/$@
 
 # Create release notes as a draft after the annotated tag is published.
 export GO_YAML_RELEASE_VERSION = $(v)
@@ -309,13 +309,21 @@ test-reference-parser: prepare-reference-parser
 	  ./.cache/cli-plugins/...$(TEST-OPTS)
 	GO_YAML_TEST_REFERENCE_PARSER=1 \
 	GO_YAML_REFERENCE_PARSER_LOCAL=1 \
-	go test ./util/build-cli \
+	GOWORK=off go test ./util/build-cli \
 	  -run TestConfiguredReferenceCLI$(TEST-OPTS)
 
 test-cli-build: $(GO-DEPS)
-	go test ./util/build-cli$(TEST-OPTS)
+	GOWORK=off go test ./util/build-cli$(TEST-OPTS)
 
 # Real v3 types are confined to a test-only module under testdata.
 test-v3-hooks: $(GO-DEPS)
 	cd internal/libyaml/testdata/v3hooks && \
 	  GOWORK=off go test ./...$(TEST-OPTS)
+
+
+cli-workspace: .cache/cli-work/go.work
+
+.cache/cli-work/go.work: GNUmakefile go.mod cmd/go-yaml/go.mod
+	mkdir -p .cache/cli-work
+	printf 'go 1.18\n\nuse (\n  ../..\n  ../../cmd/go-yaml\n)\n' > $@.tmp
+	mv $@.tmp $@

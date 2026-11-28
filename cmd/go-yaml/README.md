@@ -15,7 +15,8 @@ including the MIT license retained by the listed libyaml-derived files.
 The CLI has its own Go module in this directory, within the library repository.
 TUI and clipboard dependencies belong only to this module.
 The library's root module remains dependency-free.
-The checked-in root `go.work` uses both modules, so local CLI builds and tests
+Make generates an ignored `.cache/cli-work/go.work` using both modules.
+Local CLI builds and tests
 always use the library source from the same checkout.
 
 Run these commands from the repository root:
@@ -27,7 +28,12 @@ make test-cli-build
 make tidy
 ```
 
-Within `make shell`, use `go test ./cmd/go-yaml/...` for the CLI.
+Run `make cli-workspace` before using direct Go commands.
+Within `make shell`, use
+`GOWORK="$PWD/.cache/cli-work/go.work" go test ./cmd/go-yaml/...`.
+For installation from a checkout, use the same GOWORK setting with
+`go install ./cmd/go-yaml`.
+Ordinary Go commands and `make shell` do not activate this workspace.
 A root `go test ./...` does not include nested modules.
 Use `GOWORK=off` when checking the library independently of the CLI.
 `make tidy` maintains both modules, using a temporary local library replacement

@@ -18,6 +18,8 @@ import (
 	"reflect"
 	"strings"
 
+	"go.yaml.in/yaml/v4/cmd/go-yaml/internal/tui"
+
 	"go.yaml.in/yaml/v4"
 	"go.yaml.in/yaml/v4/internal/libyaml"
 	pluginreg "go.yaml.in/yaml/v4/internal/plugin"
@@ -391,12 +393,12 @@ func buildOptions(configFile string, optionFlags []string, pluginSpecs ...string
 
 // main reads YAML from stdin, parses it, and outputs the node structure
 func main() {
-	tui := len(os.Args) == 1
+	useTUI := len(os.Args) == 1
 	var tuiArgs []string
 	help := false
 	for _, arg := range os.Args[1:] {
 		if arg == "--tui" {
-			tui = true
+			useTUI = true
 		} else {
 			tuiArgs = append(tuiArgs, arg)
 		}
@@ -404,8 +406,8 @@ func main() {
 			help = true
 		}
 	}
-	if tui && !help {
-		if err := startTUI(tuiArgs); err != nil {
+	if useTUI && !help {
+		if err := tui.Start(tuiArgs); err != nil {
 			log.Fatal(err)
 		}
 		return

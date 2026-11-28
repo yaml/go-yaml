@@ -103,7 +103,12 @@ func TestCLIWorkspaceUsesCheckout(t *testing.T) {
 	}
 	cmd := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "go.yaml.in/yaml/v4")
 	cmd.Dir = filepath.Join(root, "cmd", "go-yaml")
-	cmd.Env = buildEnvironment(filepath.Join(root, "go.work"))
+	workspace := filepath.Join(t.TempDir(), "go.work")
+	data := fmt.Sprintf("go 1.18\nuse (\n%q\n%q\n)\n", root, filepath.Join(root, "cmd", "go-yaml"))
+	if err := os.WriteFile(workspace, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd.Env = buildEnvironment(workspace)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("resolve CLI library: %v\n%s", err, output)
