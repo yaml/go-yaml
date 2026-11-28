@@ -67,8 +67,11 @@ func (m *tuiModel) outputMenuView() string {
 		rows = append(rows, prefix+name)
 	}
 	rows = append(rows, "Enter: select  Esc: cancel")
+	return m.menuOverlay(rows, m.outputMenuRect())
+}
+
+func (m *tuiModel) menuOverlay(rows []string, rect tuiRect) string {
 	background := strings.Split(m.panelsView(), "\n")
-	rect := m.outputMenuRect()
 	for len(background) < rect.y-1+len(rows) {
 		background = append(background, "")
 	}
@@ -85,7 +88,7 @@ func (m *tuiModel) outputMenuView() string {
 
 func (m *tuiModel) chooseOutput() {
 	old := m.controls.selected
-	m.controls.selected = 1
+	m.controls.selected = -1
 	m.changeControl(m.outputChoice - m.controls.mode)
 	m.controls.selected = old
 	m.outputMenu = false

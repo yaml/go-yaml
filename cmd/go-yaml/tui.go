@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"reflect"
@@ -38,6 +39,8 @@ type tuiEditorDone struct {
 	panel int
 }
 type tuiModel struct {
+	configEditError                string
+	configEditDiscard              bool
 	quitPending                    bool
 	helpVisible                    bool
 	outputMenu                     bool
@@ -77,6 +80,12 @@ func (m *tuiModel) session() (tuiSession, error) {
 	s, err := decodeTUISession([]byte(m.config.Value()))
 	if err != nil {
 		return s, err
+	}
+	if s.Layout < 0 || s.Layout >= len(tuiLayouts) {
+		return s, fmt.Errorf("invalid layout %d", s.Layout)
+	}
+	if math.IsNaN(s.Split) || math.IsInf(s.Split, 0) || s.Split != 0 && (s.Split < 0.2 || s.Split > 0.8) {
+		return s, errors.New("split must be 0 or between 0.2 and 0.8")
 	}
 	if s.Version != 1 {
 		return s, errors.New("session version must be 1")
@@ -172,6 +181,16 @@ func maxTUI(a, b int) int {
 }
 
 func (m *tuiModel) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
+	if m.configEditError != "" {
+		switch v := msg.(type) {
+		case tea.KeyMsg:
+			return m, m.configEditKey(v.String())
+		case tea.MouseMsg:
+			return m, m.configEditMouse(v)
+		case tuiTick:
+			return m, nil
+		}
+	}
 	beforeSession, beforeErr := m.session()
 	defer func() {
 		after, err := m.session()
@@ -192,6 +211,9 @@ func (m *tuiModel) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 		return m, nil
 	case tea.MouseMsg:
 		m.quitPending = false
+		if m.controls.dropdown {
+			return m, m.configMenuMouse(v)
+		}
 		if m.outputMenu {
 			return m, m.outputMenuMouse(v)
 		}
@@ -232,6 +254,9 @@ func (m *tuiModel) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 		}
 		return m, nil
 	case tuiEditorDone:
+		if v.panel == 2 {
+			return m, m.finishConfigEdit(v.err)
+		}
 		if v.err != nil {
 			m.status = v.err.Error()
 			return m, nil
@@ -292,6 +317,10 @@ func (m *tuiModel) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 			m.showHelp()
 			return m, nil
 		}
+		if key == tuiHelpKey {
+			m.showHelp()
+			return m, nil
+		}
 		if key == tuiConfigKey {
 			return m, m.toggleConfig()
 		}
@@ -341,6 +370,8 @@ func (m *tuiModel) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 				return m, nil
 			}
 			return m, m.showCommand(command)
+		case tuiClearKey:
+			return m, m.clearInput()
 		case tuiRunKey:
 			return m, m.run()
 		case "tab", "shift+tab":
@@ -361,7 +392,7 @@ func (m *tuiModel) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 					m.status = err.Error()
 					return m, nil
 				}
-				return m, tea.ExecProcess(exec.Command("vim", ".go-yaml/session.yaml"), func(err error) tea.Msg { return tuiEditorDone{err, 2} })
+				return m, m.editConfig()
 			}
 			editor := os.Getenv("VISUAL")
 			if editor == "" {
@@ -413,11 +444,17 @@ func (m *tuiModel) View() (view string) {
 			}
 		}
 	}()
+	if m.configEditError != "" {
+		return m.configEditView()
+	}
 	if m.modal != "" {
 		if m.modalTitle != "" {
 			return m.commandView()
 		}
 		return lipgloss.NewStyle().Padding(1, 2).Render(m.modal)
+	}
+	if m.controls.dropdown {
+		return m.toolbar() + "\n" + m.configMenuView()
 	}
 	if m.outputMenu {
 		return m.toolbar() + "\n" + m.outputMenuView()

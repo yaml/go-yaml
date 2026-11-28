@@ -4,7 +4,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"go.yaml.in/yaml/v4"
@@ -13,13 +15,16 @@ import (
 var tuiOutputNames = []string{"yaml", "yaml-preserved", "json", "json-pretty", "tokens", "tokens-detailed", "events", "events-detailed", "nodes", "nodes-detailed"}
 
 type tuiSavedSession struct {
-	Version int              `yaml:"version"`
-	Layout  string           `yaml:"layout"`
-	Output  string           `yaml:"output"`
-	Live    bool             `yaml:"live"`
-	Split   float64          `yaml:"split,omitempty"`
-	Args    []string         `yaml:"args,omitempty"`
-	Options map[string]*bool `yaml:"options"`
+	Defaults string           `yaml:"version-defaults"`
+	Width    *int             `yaml:"line-width"`
+	Indent   *int             `yaml:"indent"`
+	Version  int              `yaml:"version"`
+	Layout   string           `yaml:"layout"`
+	Output   string           `yaml:"output"`
+	Live     bool             `yaml:"live"`
+	Split    float64          `yaml:"split,omitempty"`
+	Args     []string         `yaml:"args,omitempty"`
+	Options  map[string]*bool `yaml:"options"`
 }
 
 func tuiChoice(value string, choices []string) (int, error) {
@@ -48,14 +53,14 @@ func decodeTUISession(data []byte) (tuiSession, error) {
 	}
 	if header.Version == 1 {
 		var s tuiSession
-		err := yaml.Load(data, &s, yaml.WithKnownFields())
+		err := yaml.Load(data, &s, yaml.WithKnownFields(), yaml.WithSingleDocument(), yaml.WithUniqueKeys())
 		return s, err
 	}
 	if header.Version != 0 && header.Version != 2 {
 		return tuiSession{}, fmt.Errorf("unsupported session version %d", header.Version)
 	}
 	var saved tuiSavedSession
-	if err := yaml.Load(data, &saved, yaml.WithKnownFields()); err != nil {
+	if err := yaml.Load(data, &saved, yaml.WithKnownFields(), yaml.WithSingleDocument(), yaml.WithUniqueKeys()); err != nil {
 		return tuiSession{}, err
 	}
 	if saved.Layout == "" {
@@ -73,6 +78,21 @@ func decodeTUISession(data []byte) (tuiSession, error) {
 		return tuiSession{}, err
 	}
 	s := tuiSession{Version: 1, Layout: layout, Split: saved.Split, Live: saved.Live, Args: append([]string{tuiModes[output]}, saved.Args...)}
+	if saved.Defaults != "" {
+		if _, err := tuiChoice(saved.Defaults, []string{"v2", "v3", "v4"}); err != nil {
+			return s, err
+		}
+		s.Args = append([]string{tuiModes[output], "-o", saved.Defaults}, saved.Args...)
+	}
+	if saved.Width != nil {
+		s.Args = append(s.Args, "-o", "line-width="+strconv.Itoa(*saved.Width))
+	}
+	if saved.Indent != nil {
+		if *saved.Indent < 2 || *saved.Indent > 9 {
+			return s, errors.New("indent must be between 2 and 9")
+		}
+		s.Args = append(s.Args, "-o", "indent="+strconv.Itoa(*saved.Indent))
+	}
 	for name := range saved.Options {
 		if _, err := tuiChoice(name, tuiBooleans); err != nil {
 			return s, err
@@ -115,10 +135,31 @@ func encodeTUISession(s tuiSession) ([]byte, error) {
 			var rest []string
 			for _, opt := range strings.Split(s.Args[i], ",") {
 				name := strings.TrimSpace(opt)
+				if strings.HasPrefix(name, "line-width=") || strings.HasPrefix(name, "width=") {
+					_, raw, _ := strings.Cut(name, "=")
+					value, err := strconv.Atoi(raw)
+					if err != nil {
+						return nil, errors.New("line-width requires an integer")
+					}
+					saved.Width = &value
+					continue
+				}
+				if strings.HasPrefix(name, "indent=") {
+					value, err := strconv.Atoi(strings.TrimPrefix(name, "indent="))
+					if err != nil || value < 2 || value > 9 {
+						return nil, errors.New("indent must be between 2 and 9")
+					}
+					saved.Indent = &value
+					continue
+				}
 				if name == "v2" || name == "v3" || name == "v4" {
+					saved.Indent = nil
+					saved.Width = nil
+					saved.Defaults = name
 					for key := range saved.Options {
 						saved.Options[key] = nil
 					}
+					continue
 				}
 				value := true
 				if strings.HasPrefix(name, "no-") {
@@ -182,7 +223,20 @@ func encodeTUISession(s tuiSession) ([]byte, error) {
 		out.WriteByte('\n')
 		out.Write(data)
 	}
-	out.WriteString("\noptions:\n")
+	out.WriteString("\n# Version defaults: v2, v3, v4; blank = v4\nversion-defaults:")
+	if saved.Defaults != "" {
+		fmt.Fprintf(&out, " %s", saved.Defaults)
+	}
+	out.WriteString("\n# Line width: integer; -1 = unlimited; blank = default\nline-width:")
+	if saved.Width != nil {
+		fmt.Fprintf(&out, " %d", *saved.Width)
+	}
+	out.WriteByte('\n')
+	out.WriteString("\n# Indent choices: 2-9; blank = default\nindent:")
+	if saved.Indent != nil {
+		fmt.Fprintf(&out, " %d", *saved.Indent)
+	}
+	out.WriteString("\n\noptions:\n")
 	for _, name := range tuiBooleans {
 		fmt.Fprintf(&out, "  %s:", name)
 		if v := options[name]; v != nil {
@@ -191,4 +245,78 @@ func encodeTUISession(s tuiSession) ([]byte, error) {
 		out.WriteByte('\n')
 	}
 	return []byte(out.String()), nil
+}
+
+// tuiIndent follows option order, including version defaults.
+func tuiIndent(args []string) int {
+	indent := 2
+	for i := 0; i < len(args); i++ {
+		if (args[i] != "-o" && args[i] != "--option") || i+1 == len(args) {
+			continue
+		}
+		i++
+		for _, option := range strings.Split(args[i], ",") {
+			option = strings.TrimSpace(option)
+			switch option {
+			case "v2", "v4":
+				indent = 2
+			case "v3":
+				indent = 4
+			default:
+				if strings.HasPrefix(option, "indent=") {
+					if n, err := strconv.Atoi(strings.TrimPrefix(option, "indent=")); err == nil && n >= 2 && n <= 9 {
+						indent = n
+					}
+				}
+			}
+		}
+	}
+	return indent
+}
+
+func tuiDefaults(args []string) string {
+	data, err := encodeTUISession(tuiSession{Args: args})
+	if err != nil {
+		return "v4"
+	}
+	var saved tuiSavedSession
+	if yaml.Load(data, &saved) != nil || saved.Defaults == "" {
+		return "v4"
+	}
+	return saved.Defaults
+}
+
+func tuiWidth(args []string) int {
+	data, err := encodeTUISession(tuiSession{Args: args})
+	if err != nil {
+		return 80
+	}
+	var saved tuiSavedSession
+	if yaml.Load(data, &saved) != nil || saved.Width == nil {
+		return 80
+	}
+	return *saved.Width
+}
+
+func tuiSetDefaults(args []string, preset string) []string {
+	result := []string{"-o", preset}
+	for i := 0; i < len(args); i++ {
+		if (args[i] == "-o" || args[i] == "--option") && i+1 < len(args) {
+			i++
+			var rest []string
+			for _, option := range strings.Split(args[i], ",") {
+				switch strings.TrimSpace(option) {
+				case "v2", "v3", "v4":
+				default:
+					rest = append(rest, option)
+				}
+			}
+			if len(rest) > 0 {
+				result = append(result, "-o", strings.Join(rest, ","))
+			}
+		} else {
+			result = append(result, args[i])
+		}
+	}
+	return result
 }

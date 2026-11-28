@@ -7,10 +7,12 @@ import "strings"
 
 const (
 	tuiConfigKey  = "ctrl+g"
+	tuiHelpKey    = "ctrl+h"
 	tuiEditKey    = "ctrl+e"
 	tuiRunKey     = "ctrl+r"
 	tuiCommandKey = "ctrl+s"
-	tuiLayoutKey  = "ctrl+l"
+	tuiLayoutKey  = "ctrl+n"
+	tuiClearKey   = "ctrl+l"
 	tuiQuitKey    = "ctrl+q"
 )
 
@@ -32,10 +34,12 @@ func tuiKeyLabel(key string) string {
 func tuiShortcutHelp(separator string) string {
 	bindings := []struct{ key, action string }{
 		{tuiConfigKey, "toggle config pane"},
+		{tuiHelpKey, "toggle help pane"},
 		{tuiEditKey, "external edit"},
 		{tuiRunKey, "run"},
 		{tuiCommandKey, "show CLI command"},
 		{tuiLayoutKey, "change layout"},
+		{tuiClearKey, "clear and focus input"},
 		{tuiQuitKey, "save and quit"},
 	}
 	var labels []string

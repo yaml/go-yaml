@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strconv"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -20,6 +21,7 @@ func (r tuiRect) contains(x, y int) bool { return x >= r.x && x < r.x+r.w && y >
 
 type tuiControls struct {
 	layout, selected, mode int
+	menuChoice             int
 	dropdown               bool
 	rects                  [3]tuiRect
 	split                  float64
@@ -44,7 +46,7 @@ func (m *tuiModel) syncControls() {
 		}
 	}
 }
-func tuiResetIndex() int   { return 3 + len(tuiBooleans) }
+func tuiResetIndex() int   { return 5 + len(tuiBooleans) }
 func tuiControlCount() int { return tuiResetIndex() + 1 }
 
 func (m *tuiModel) resetConfig() {
@@ -75,10 +77,24 @@ func (m *tuiModel) changeControl(delta int) {
 		return
 	}
 	switch m.controls.selected {
-	case 0:
+	case len(tuiBooleans):
+		choices := m.configMenuChoices()
+		value := choices[(m.configMenuCurrent()+delta+len(choices))%len(choices)]
+		s.Args = tuiSetDefaults(s.Args, value)
+	case len(tuiBooleans) + 2:
+		choices := m.configMenuChoices()
+		value := choices[(m.configMenuCurrent()+delta+len(choices))%len(choices)]
+		if value == "Unlimited" {
+			value = "-1"
+		}
+		s.Args = append(s.Args, "-o", "line-width="+value)
+	case len(tuiBooleans) + 1:
+		indent := 2 + (tuiIndent(s.Args)-2+delta+8)%8
+		s.Args = append(s.Args, "-o", "indent="+strconv.Itoa(indent))
+	case len(tuiBooleans) + 4:
 		m.controls.layout = (m.controls.layout + delta + 4) % 4
 		s.Layout = m.controls.layout
-	case 1:
+	case -1:
 		m.controls.mode = (m.controls.mode + delta + len(tuiModes)) % len(tuiModes)
 		var args []string
 		for _, a := range s.Args {
@@ -93,10 +109,10 @@ func (m *tuiModel) changeControl(delta int) {
 			}
 		}
 		s.Args = append([]string{tuiModes[m.controls.mode]}, args...)
-	case 2:
+	case len(tuiBooleans) + 3:
 		s.Live = !s.Live
 	default:
-		index := m.controls.selected - 3
+		index := m.controls.selected
 		if index >= len(tuiBooleans) {
 			return
 		}
@@ -142,7 +158,7 @@ func (m *tuiModel) controlView() string {
 	if s.Live {
 		live = "[+]"
 	}
-	rows := []string{"Layout: " + tuiLayouts[m.controls.layout] + " ▾", "Output: " + tuiModeNames[m.controls.mode] + " ▾", live + " Live run"}
+	var rows []string
 	for _, name := range tuiBooleans {
 		state := "[ ]"
 		for _, a := range s.Args {
@@ -155,6 +171,7 @@ func (m *tuiModel) controlView() string {
 		}
 		rows = append(rows, state+" "+name)
 	}
+	rows = append(rows, lipgloss.NewStyle().Foreground(lipgloss.Color("75")).Render("[Version defaults: "+tuiDefaults(s.Args)+" ▾]"), lipgloss.NewStyle().Foreground(lipgloss.Color("75")).Render("[Indent: "+strconv.Itoa(tuiIndent(s.Args))+" ▾]"), lipgloss.NewStyle().Foreground(lipgloss.Color("75")).Render("[Line width: "+tuiWidthLabel(tuiWidth(s.Args))+" ▾]"), live+" Live run", lipgloss.NewStyle().Foreground(lipgloss.Color("75")).Render("[Layout: "+tuiLayouts[m.controls.layout]+" ▾]"))
 	for i := range rows {
 		if i == m.controls.selected {
 			rows[i] = "› " + rows[i]
@@ -162,22 +179,17 @@ func (m *tuiModel) controlView() string {
 			rows[i] = "  " + rows[i]
 		}
 	}
-	rows = append(rows[:2], append([]string{"", "  Options:"}, rows[2:]...)...)
-	reset := "  [Reset]"
+	footer := rows[len(tuiBooleans)+3:]
+	rows = append([]string{"  Options:"}, rows[:len(tuiBooleans)+3]...)
+	rows = append(rows, "")
+	rows = append(rows, footer[0], "", footer[1])
+	resetLabel := lipgloss.NewStyle().Foreground(lipgloss.Color("75")).Render("[Reset Config]")
+	reset := "  " + resetLabel
 	if m.controls.selected == tuiResetIndex() {
-		reset = "› [Reset]"
+		reset = "› " + resetLabel
 	}
 	rows = append(rows, "", reset, "", "[+] true  [-] false [ ] default", "Enter/Space: change", tuiKeyLabel(tuiEditKey)+": Edit config in Vim", "Esc: Close config panel")
-	if m.controls.dropdown {
-		items := tuiLayouts
-		if m.controls.selected == 1 {
-			items = tuiModeNames
-		}
-		rows = []string{"Choose (arrows, Enter, Esc):"}
-		for _, v := range items {
-			rows = append(rows, "  "+v)
-		}
-	}
+
 	return strings.Join(rows, "\n")
 }
 
@@ -342,27 +354,12 @@ func (m *tuiModel) mouse(v tea.MouseMsg) {
 			if v.Action != tea.MouseActionPress || v.Button != tea.MouseButtonLeft {
 				return
 			}
-			if m.controls.dropdown {
-				row := v.Y - r.y - 3
-				limit := 4
-				if m.controls.selected == 1 {
-					limit = len(tuiModes)
-				}
-				if row >= 0 && row < limit {
-					current := m.controls.layout
-					if m.controls.selected == 1 {
-						current = m.controls.mode
-					}
-					m.changeControl(row - current)
-					m.controls.dropdown = false
-				}
-				return
-			}
+
 			row := tuiControlAtRow(v.Y - r.y - 2)
 			if row >= 0 && row < tuiControlCount() {
 				m.controls.selected = row
-				if row < 2 {
-					m.controls.dropdown = true
+				if row >= len(tuiBooleans) && row <= len(tuiBooleans)+2 || row == len(tuiBooleans)+4 {
+					m.openConfigMenu()
 				} else {
 					m.changeControl(1)
 				}
@@ -381,19 +378,11 @@ func (m *tuiModel) mouse(v tea.MouseMsg) {
 
 func (m *tuiModel) controlsKey(key string) (bool, tea.Cmd) {
 	if m.controls.dropdown {
-		switch key {
-		case "esc", "enter":
-			m.controls.dropdown = false
-		case "up", "left":
-			m.changeControl(-1)
-		case "down", "right":
-			m.changeControl(1)
-		}
-		return true, nil
+		return true, m.configMenuKey(key)
 	}
 	if key == tuiLayoutKey {
 		old := m.controls.selected
-		m.controls.selected = 0
+		m.controls.selected = len(tuiBooleans) + 4
 		m.changeControl(1)
 		m.controls.selected = old
 		return true, nil
@@ -409,6 +398,10 @@ func (m *tuiModel) controlsKey(key string) (bool, tea.Cmd) {
 		m.controls.selected = (m.controls.selected + 1) % tuiControlCount()
 		return true, nil
 	case "enter", " ", "right", "left":
+		if m.controls.selected >= len(tuiBooleans) && m.controls.selected <= len(tuiBooleans)+2 || m.controls.selected == len(tuiBooleans)+4 {
+			m.openConfigMenu()
+			return true, nil
+		}
 		delta := 1
 		if key == "left" {
 			delta = -1
@@ -423,21 +416,16 @@ func (m *tuiModel) controlsKey(key string) (bool, tea.Cmd) {
 // tuiControlAtRow maps rendered content rows to selectable controls.
 // The blank separator and Options heading are not selectable.
 func tuiControlAtRow(row int) int {
-	if row == tuiResetIndex()+3 {
+	switch {
+	case row >= 1 && row <= len(tuiBooleans)+3:
+		return row - 1
+	case row == len(tuiBooleans)+5:
+		return len(tuiBooleans) + 3
+	case row == len(tuiBooleans)+7:
+		return len(tuiBooleans) + 4
+	case row == tuiResetIndex()+4:
 		return tuiResetIndex()
-	}
-	if row < 0 {
+	default:
 		return -1
 	}
-	if row < 2 {
-		return row
-	}
-	if row < 4 {
-		return -1
-	}
-	index := row - 2
-	if index >= 3+len(tuiBooleans) {
-		return -1
-	}
-	return index
 }

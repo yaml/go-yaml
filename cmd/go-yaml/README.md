@@ -340,15 +340,23 @@ Use Tab/Shift-Tab to navigate panels and the top Config and Help buttons.
 Click buttons or activate them with Enter or Space.
 Config starts hidden; Ctrl-G or the Config button toggles it.
 Escape closes an open dropdown or dialog first, then configuration.
-Help toggles a third pane in the same position as Config.
+Ctrl-H or Help toggles a third pane in the same position as Config.
+Terminals that send Ctrl-H for Backspace will open Help with Backspace too.
 Config and Help replace each other; Escape closes either pane.
 The selector beside the OUTPUT title changes output mode without opening Config.
 The Config panel’s Reset button restores Columns layout, YAML output, live run,
 and default options, clearing advanced arguments while preserving input text.
 Activate Reset with a mouse click or select it and press Enter/Space.
+Version defaults selects v2, v3, or v4 while preserving explicit overrides.
+Line width offers Unlimited and 40, 60, 80, 100, 120, or 160 columns.
+Use `line-width:` in session YAML for any custom integer.
+The Indent dropdown selects 2–9 spaces and reruns processing.
+The session YAML stores this as `indent:`; blank uses the default.
 Boolean controls show `[+]` for true, `[-]` for false, and `[ ]` for default.
 Ctrl-E in input opens `$VISUAL`/`$EDITOR` (falling back to vi).
-Ctrl-R runs immediately, Ctrl-S copies and shows the CLI command, and Ctrl-L cycles layouts.
+Ctrl-R runs immediately, and Ctrl-S copies and shows the CLI command.
+Ctrl-N cycles layouts.
+Ctrl-L clears and focuses Input.
 Ctrl-Q saves and exits; Escape closes dialogs.
 Ctrl-C prompts for a second Ctrl-C to save and exit.
 Any other key or mouse action cancels the quit prompt.
