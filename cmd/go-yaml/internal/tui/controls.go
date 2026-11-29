@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"strconv"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -22,6 +21,7 @@ func (r tuiRect) contains(x, y int) bool { return x >= r.x && x < r.x+r.w && y >
 type tuiControls struct {
 	layout, selected, mode int
 	menuChoice             int
+	scroll                 int
 	dropdown               bool
 	rects                  [3]tuiRect
 	split                  float64
@@ -77,7 +77,7 @@ func (m *tuiModel) changeControl(delta int) {
 		return
 	}
 	switch m.controls.selected {
-	case len(tuiBooleans):
+	case 0:
 		choices := m.configMenuChoices()
 		value := choices[(m.configMenuCurrent()+delta+len(choices))%len(choices)]
 		s.Args = tuiSetDefaults(s.Args, value)
@@ -89,8 +89,9 @@ func (m *tuiModel) changeControl(delta int) {
 		}
 		s.Args = append(s.Args, "-o", "line-width="+value)
 	case len(tuiBooleans) + 1:
-		indent := 2 + (tuiIndent(s.Args)-2+delta+8)%8
-		s.Args = append(s.Args, "-o", "indent="+strconv.Itoa(indent))
+		choices := m.configMenuChoices()
+		value := choices[(m.configMenuCurrent()+delta+len(choices))%len(choices)]
+		s.Args = tuiSetIndent(s.Args, value)
 	case len(tuiBooleans) + 4:
 		m.controls.layout = (m.controls.layout + delta + 4) % 4
 		s.Layout = m.controls.layout
@@ -112,7 +113,7 @@ func (m *tuiModel) changeControl(delta int) {
 	case len(tuiBooleans) + 3:
 		s.Live = !s.Live
 	default:
-		index := m.controls.selected
+		index := m.controls.selected - 1
 		if index >= len(tuiBooleans) {
 			return
 		}
@@ -158,7 +159,7 @@ func (m *tuiModel) controlView() string {
 	if s.Live {
 		live = "[+]"
 	}
-	var rows []string
+	rows := []string{lipgloss.NewStyle().Foreground(lipgloss.Color("75")).Render("[Version defaults: " + tuiDefaults(s.Args) + " ▾]")}
 	for _, name := range tuiBooleans {
 		state := "[ ]"
 		for _, a := range s.Args {
@@ -171,7 +172,7 @@ func (m *tuiModel) controlView() string {
 		}
 		rows = append(rows, state+" "+name)
 	}
-	rows = append(rows, lipgloss.NewStyle().Foreground(lipgloss.Color("75")).Render("[Version defaults: "+tuiDefaults(s.Args)+" ▾]"), lipgloss.NewStyle().Foreground(lipgloss.Color("75")).Render("[Indent: "+strconv.Itoa(tuiIndent(s.Args))+" ▾]"), lipgloss.NewStyle().Foreground(lipgloss.Color("75")).Render("[Line width: "+tuiWidthLabel(tuiWidth(s.Args))+" ▾]"), live+" Live run", lipgloss.NewStyle().Foreground(lipgloss.Color("75")).Render("[Layout: "+tuiLayouts[m.controls.layout]+" ▾]"))
+	rows = append(rows, lipgloss.NewStyle().Foreground(lipgloss.Color("75")).Render("[Indent: "+tuiIndentLabel(s.Args)+" ▾]"), lipgloss.NewStyle().Foreground(lipgloss.Color("75")).Render("[Line width: "+tuiWidthLabel(tuiWidth(s.Args))+" ▾]"), live+" Live run", lipgloss.NewStyle().Foreground(lipgloss.Color("75")).Render("[Layout: "+tuiLayouts[m.controls.layout]+" ▾]"))
 	for i := range rows {
 		if i == m.controls.selected {
 			rows[i] = "› " + rows[i]
@@ -248,7 +249,23 @@ func (m *tuiModel) geometry() {
 
 func (m *tuiModel) panelsView() string {
 	m.geometry()
-	content := []string{m.input.View(), m.output.View(), m.controlView()}
+	configLines := strings.Split(m.controlView(), "\n")
+	height := maxTUI(1, m.controls.rects[2].h-3)
+	selectedRow := 0
+	for row := range configLines {
+		if tuiControlAtRow(row) == m.controls.selected {
+			selectedRow = row
+		}
+	}
+	if m.configVisible && selectedRow < m.controls.scroll {
+		m.controls.scroll = selectedRow
+	}
+	if m.configVisible && selectedRow >= m.controls.scroll+height {
+		m.controls.scroll = selectedRow - height + 1
+	}
+	m.controls.scroll = maxTUI(0, minTUI(m.controls.scroll, len(configLines)-1))
+	end := minTUI(len(configLines), m.controls.scroll+height)
+	content := []string{m.input.View(), m.output.View(), strings.Join(configLines[m.controls.scroll:end], "\n")}
 	titles := []string{"INPUT", "OUTPUT", "CONFIG"}
 	if m.helpVisible {
 		titles[2] = "HELP"
@@ -351,14 +368,22 @@ func (m *tuiModel) mouse(v tea.MouseMsg) {
 			return
 		}
 		if i == 2 {
+			if v.Button == tea.MouseButtonWheelDown || v.Button == tea.MouseButtonWheelUp {
+				delta := 1
+				if v.Button == tea.MouseButtonWheelUp {
+					delta = -1
+				}
+				m.controls.selected = (m.controls.selected + delta + tuiControlCount()) % tuiControlCount()
+				return
+			}
 			if v.Action != tea.MouseActionPress || v.Button != tea.MouseButtonLeft {
 				return
 			}
 
-			row := tuiControlAtRow(v.Y - r.y - 2)
+			row := tuiControlAtRow(v.Y - r.y - 2 + m.controls.scroll)
 			if row >= 0 && row < tuiControlCount() {
 				m.controls.selected = row
-				if row >= len(tuiBooleans) && row <= len(tuiBooleans)+2 || row == len(tuiBooleans)+4 {
+				if row == 0 || row >= len(tuiBooleans)+1 && row <= len(tuiBooleans)+2 || row == len(tuiBooleans)+4 {
 					m.openConfigMenu()
 				} else {
 					m.changeControl(1)
@@ -370,7 +395,7 @@ func (m *tuiModel) mouse(v tea.MouseMsg) {
 			m.output, _ = m.output.Update(v)
 		}
 		if i == 0 && v.Button == tea.MouseButtonLeft {
-			m.input.SetCursor(v.X - r.x - 4)
+			m.input.Click(v.X-r.x-1, v.Y-r.y-2)
 		}
 		return
 	}
@@ -398,7 +423,7 @@ func (m *tuiModel) controlsKey(key string) (bool, tea.Cmd) {
 		m.controls.selected = (m.controls.selected + 1) % tuiControlCount()
 		return true, nil
 	case "enter", " ", "right", "left":
-		if m.controls.selected >= len(tuiBooleans) && m.controls.selected <= len(tuiBooleans)+2 || m.controls.selected == len(tuiBooleans)+4 {
+		if m.controls.selected == 0 || m.controls.selected >= len(tuiBooleans)+1 && m.controls.selected <= len(tuiBooleans)+2 || m.controls.selected == len(tuiBooleans)+4 {
 			m.openConfigMenu()
 			return true, nil
 		}
@@ -428,4 +453,11 @@ func tuiControlAtRow(row int) int {
 	default:
 		return -1
 	}
+}
+
+func minTUI(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }

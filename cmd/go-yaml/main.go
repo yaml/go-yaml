@@ -393,25 +393,7 @@ func buildOptions(configFile string, optionFlags []string, pluginSpecs ...string
 
 // main reads YAML from stdin, parses it, and outputs the node structure
 func main() {
-	useTUI := len(os.Args) == 1
-	var tuiArgs []string
-	help := false
-	for _, arg := range os.Args[1:] {
-		if arg == "--tui" {
-			useTUI = true
-		} else {
-			tuiArgs = append(tuiArgs, arg)
-		}
-		if arg == "--help" || arg == "-h" {
-			help = true
-		}
-	}
-	if useTUI && !help {
-		if err := tui.Start(tuiArgs); err != nil {
-			log.Fatal(err)
-		}
-		return
-	}
+	useTUI := flag.Bool("tui", false, "Open interactive workbench")
 
 	// Initialize option registry
 	initOptionRegistry()
@@ -506,6 +488,35 @@ func main() {
 	}
 
 	flag.Parse()
+	if *showHelp && *useTUI {
+		printHelp()
+		return
+	}
+	if *useTUI || len(os.Args) == 1 {
+		var args []string
+		flag.Visit(func(f *flag.Flag) {
+			if f.Name == "tui" || f.Name == "help" || f.Name == "h" {
+				return
+			}
+			if values, ok := f.Value.(*stringSlice); ok {
+				for _, value := range *values {
+					args = append(args, "-"+f.Name, value)
+				}
+			} else if b, ok := f.Value.(interface{ IsBoolFlag() bool }); ok && b.IsBoolFlag() && f.Value.String() == "true" {
+				args = append(args, "-"+f.Name)
+			} else {
+				args = append(args, "-"+f.Name+"="+f.Value.String())
+			}
+		})
+		if flag.NArg() > 0 {
+			args = append(args, "--")
+			args = append(args, flag.Args()...)
+		}
+		if err := tui.Start(args); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	var destinationType reflect.Type
 	typeSet := false
 	flag.Visit(func(f *flag.Flag) {

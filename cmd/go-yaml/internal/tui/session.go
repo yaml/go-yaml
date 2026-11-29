@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v4"
+	"go.yaml.in/yaml/v4/internal/libyaml"
 )
 
 var tuiOutputNames = []string{"yaml", "yaml-preserved", "json", "json-pretty", "tokens", "tokens-detailed", "events", "events-detailed", "nodes", "nodes-detailed"}
@@ -78,7 +79,7 @@ func decodeTUISession(data []byte) (tuiSession, error) {
 		return tuiSession{}, err
 	}
 	s := tuiSession{Version: 1, Layout: layout, Split: saved.Split, Live: saved.Live, Args: append([]string{tuiModes[output]}, saved.Args...)}
-	if saved.Defaults != "" {
+	if saved.Defaults != "" && saved.Defaults != "none" {
 		if _, err := tuiChoice(saved.Defaults, []string{"v2", "v3", "v4"}); err != nil {
 			return s, err
 		}
@@ -156,7 +157,7 @@ func encodeTUISession(s tuiSession) ([]byte, error) {
 					saved.Indent = nil
 					saved.Width = nil
 					saved.Defaults = name
-					for key := range saved.Options {
+					for _, key := range []string{"compact-seq-indent", "unicode", "unique-keys"} {
 						saved.Options[key] = nil
 					}
 					continue
@@ -223,10 +224,11 @@ func encodeTUISession(s tuiSession) ([]byte, error) {
 		out.WriteByte('\n')
 		out.Write(data)
 	}
-	out.WriteString("\n# Version defaults: v2, v3, v4; blank = v4\nversion-defaults:")
-	if saved.Defaults != "" {
-		fmt.Fprintf(&out, " %s", saved.Defaults)
+	out.WriteString("\n# Version defaults: none, v2, v3, v4; blank = none\nversion-defaults:")
+	if saved.Defaults == "" {
+		saved.Defaults = "none"
 	}
+	fmt.Fprintf(&out, " %s", saved.Defaults)
 	out.WriteString("\n# Line width: integer; -1 = unlimited; blank = default\nline-width:")
 	if saved.Width != nil {
 		fmt.Fprintf(&out, " %d", *saved.Width)
@@ -277,11 +279,11 @@ func tuiIndent(args []string) int {
 func tuiDefaults(args []string) string {
 	data, err := encodeTUISession(tuiSession{Args: args})
 	if err != nil {
-		return "v4"
+		return "none"
 	}
 	var saved tuiSavedSession
 	if yaml.Load(data, &saved) != nil || saved.Defaults == "" {
-		return "v4"
+		return "none"
 	}
 	return saved.Defaults
 }
@@ -299,7 +301,7 @@ func tuiWidth(args []string) int {
 }
 
 func tuiSetDefaults(args []string, preset string) []string {
-	result := []string{"-o", preset}
+	var result []string
 	for i := 0; i < len(args); i++ {
 		if (args[i] == "-o" || args[i] == "--option") && i+1 < len(args) {
 			i++
@@ -317,6 +319,64 @@ func tuiSetDefaults(args []string, preset string) []string {
 		} else {
 			result = append(result, args[i])
 		}
+	}
+	if preset == "none" {
+		return result
+	}
+	option := map[string]yaml.Option{"v2": yaml.WithV2Defaults(), "v3": yaml.WithV3Defaults(), "v4": yaml.WithV4Defaults()}[preset]
+	opts, err := libyaml.ApplyOptions(option)
+	if err != nil {
+		return result
+	}
+	result = append(result, "-o", preset, "-o", fmt.Sprintf("indent=%d,line-width=%d", opts.Indent, opts.LineWidth))
+	for _, item := range []struct {
+		name  string
+		value bool
+	}{
+		{"compact-seq-indent", opts.CompactSeqIndent}, {"unicode", opts.Unicode}, {"unique-keys", opts.UniqueKeys},
+	} {
+		name := item.name
+		if !item.value {
+			name = "no-" + name
+		}
+		result = append(result, "-o", name)
+	}
+	return result
+}
+
+// tuiIndentLabel distinguishes an explicit width from version defaults.
+func tuiIndentLabel(args []string) string {
+	data, err := encodeTUISession(tuiSession{Args: args})
+	if err != nil {
+		return "default"
+	}
+	var saved tuiSavedSession
+	if yaml.Load(data, &saved) != nil || saved.Indent == nil {
+		return "default"
+	}
+	return strconv.Itoa(*saved.Indent)
+}
+
+func tuiSetIndent(args []string, value string) []string {
+	var result []string
+	for i := 0; i < len(args); i++ {
+		if (args[i] == "-o" || args[i] == "--option") && i+1 < len(args) {
+			i++
+			var rest []string
+			for _, option := range strings.Split(args[i], ",") {
+				if !strings.HasPrefix(strings.TrimSpace(option), "indent=") {
+					rest = append(rest, option)
+				}
+			}
+			if len(rest) > 0 {
+				result = append(result, "-o", strings.Join(rest, ","))
+			}
+		} else {
+			result = append(result, args[i])
+		}
+	}
+	if value != "default" {
+		result = append(result, "-o", "indent="+value)
 	}
 	return result
 }

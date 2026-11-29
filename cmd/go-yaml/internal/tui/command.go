@@ -9,6 +9,10 @@ import (
 )
 
 func tuiCLICommand(binary, cwd string, args []string) (string, error) {
+	args, _, err := splitInputArgs(args)
+	if err != nil {
+		return "", err
+	}
 	relative, err := filepath.Rel(cwd, binary)
 	if err != nil {
 		return "", err

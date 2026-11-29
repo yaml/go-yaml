@@ -19,6 +19,7 @@ func (m *tuiModel) configMenuRect() tuiRect {
 	if m.controls.selected <= len(tuiBooleans)+2 {
 		y = r.y + m.controls.selected + 4
 	}
+	y -= m.controls.scroll
 	if x+w > m.width {
 		x = m.width - w
 	}
@@ -33,7 +34,7 @@ func (m *tuiModel) configMenuView() string {
 	if m.controls.selected == len(tuiBooleans)+1 {
 		title = "Select indent:"
 	}
-	if m.controls.selected == len(tuiBooleans) {
+	if m.controls.selected == 0 {
 		title = "Select version defaults:"
 	}
 	if m.controls.selected == len(tuiBooleans)+2 {
@@ -86,10 +87,10 @@ func (m *tuiModel) configMenuMouse(v tea.MouseMsg) tea.Cmd {
 
 func (m *tuiModel) configMenuChoices() []string {
 	if m.controls.selected == len(tuiBooleans)+1 {
-		return []string{"2", "3", "4", "5", "6", "7", "8", "9"}
+		return []string{"default", "2", "3", "4", "5", "6", "7", "8", "9"}
 	}
-	if m.controls.selected == len(tuiBooleans) {
-		return []string{"v2", "v3", "v4"}
+	if m.controls.selected == 0 {
+		return []string{"none", "v2", "v3", "v4"}
 	}
 	if m.controls.selected == len(tuiBooleans)+2 {
 		choices := []string{"Unlimited", "40", "60", "80", "100", "120", "160"}
@@ -109,8 +110,9 @@ func (m *tuiModel) configMenuCurrent() int {
 	s, _ := m.session()
 	switch m.controls.selected {
 	case len(tuiBooleans) + 1:
-		return tuiIndent(s.Args) - 2
-	case len(tuiBooleans):
+		index, _ := tuiChoice(tuiIndentLabel(s.Args), m.configMenuChoices())
+		return index
+	case 0:
 		index, _ := tuiChoice(tuiDefaults(s.Args), m.configMenuChoices())
 		return index
 	case len(tuiBooleans) + 2:

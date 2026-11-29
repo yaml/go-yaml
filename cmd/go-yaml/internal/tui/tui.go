@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"go.yaml.in/yaml/v4/cmd/go-yaml/internal/textarea"
 )
 
 type tuiSession struct {
@@ -91,11 +91,15 @@ func (m *tuiModel) session() (tuiSession, error) {
 	if s.Version != 1 {
 		return s, errors.New("session version must be 1")
 	}
-	for _, a := range s.Args {
-		if strings.TrimLeft(strings.SplitN(a, "=", 2)[0], "-") == "tui" {
-			return s, errors.New("session args cannot include --tui")
-		}
+
+	args, operand, err := splitInputArgs(s.Args)
+	if err != nil {
+		return s, err
 	}
+	if operand != "" && operand != "-" {
+		return s, errors.New("session args must not contain an input file; edit the Input pane")
+	}
+	s.Args = args
 	if len(s.Args) == 0 {
 		s.Args = []string{"-y"}
 	}
@@ -274,9 +278,16 @@ func (m *tuiModel) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 		if v.panel == 2 {
 			m.config.SetValue(string(data))
 		} else {
+			if string(data) == m.input.Value() {
+				return m, nil
+			}
 			m.input.SetValue(string(data))
 		}
 		m.revision++
+		if m.cancel != nil {
+			m.cancel()
+		}
+		m.status = "Edited; output stale"
 		s, err := m.session()
 		if err != nil {
 			m.status = err.Error()
@@ -467,6 +478,10 @@ func (m *tuiModel) View() (view string) {
 
 // Start opens the terminal interface with the supplied CLI arguments.
 func Start(args []string) error {
+	args, operand, err := splitInputArgs(args)
+	if err != nil {
+		return err
+	}
 	m := &tuiModel{input: textarea.New(), config: textarea.New(), output: viewport.New(30, 20), status: "Ready"}
 	m.input.CharLimit = 0
 	m.config.CharLimit = 0
@@ -485,11 +500,18 @@ func Start(args []string) error {
 		data, _ = encodeTUISession(s)
 		m.config.SetValue(string(data))
 	}
+	if operand != "" && operand != "-" {
+		data, err := os.ReadFile(operand)
+		if err != nil {
+			return err
+		}
+		m.input.SetValue(string(data))
+	}
 	stat, err := os.Stdin.Stat()
 	if err != nil {
 		return err
 	}
-	if stat.Mode()&os.ModeCharDevice == 0 {
+	if stat.Mode()&os.ModeCharDevice == 0 && (operand == "" || operand == "-") {
 		data, err := io.ReadAll(os.Stdin)
 		if err != nil {
 			return err

@@ -341,6 +341,11 @@ See [reporting typed issues](../../docs/reporting.md) for fixture examples.
 Run `go-yaml` without arguments, or add `--tui`, to open the terminal UI.
 Piped input initializes the input panel.
 A controlling terminal is required.
+An optional input filename initializes the pane; subsequent runs use its edits.
+Input bytes are preserved, including tabs and CRLF line endings.
+Tabs and carriage returns appear as visible markers in the editor.
+Config scrolls to keep keyboard selections visible; the mouse wheel navigates
+its controls.
 
 Use Tab/Shift-Tab to navigate panels and the top Config and Help buttons.
 Click buttons or activate them with Enter or Space.
@@ -353,10 +358,14 @@ The selector beside the OUTPUT title changes output mode without opening Config.
 The Config panel’s Reset button restores Columns layout, YAML output, live run,
 and default options, clearing advanced arguments while preserving input text.
 Activate Reset with a mouse click or select it and press Enter/Space.
-Version defaults selects v2, v3, or v4 while preserving explicit overrides.
+Version defaults starts at none.
+Selecting v2, v3, or v4 sets Indent, Line width, compact-seq-indent, unicode,
+and unique-keys to that preset’s library values.
+Selecting none removes the preset while retaining the current option values.
 Line width offers Unlimited and 40, 60, 80, 100, 120, or 160 columns.
 Use `line-width:` in session YAML for any custom integer.
-The Indent dropdown selects 2–9 spaces and reruns processing.
+The Indent dropdown selects default or 2–9 spaces and reruns processing.
+Default follows the selected version defaults without an explicit override.
 The session YAML stores this as `indent:`; blank uses the default.
 Boolean controls show `[+]` for true, `[-]` for false, and `[ ]` for default.
 Ctrl-E in input opens `$VISUAL`/`$EDITOR` (falling back to vi).

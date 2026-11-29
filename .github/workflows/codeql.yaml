@@ -39,6 +39,14 @@ jobs:
       with:
         persist-credentials: false
 
+    - name: Prepare Go toolchain and workspace
+      if: matrix.language == 'go'
+      run: |
+        make cli-workspace
+        make shell CMD='go version'
+        make --no-print-directory shell \
+          CMD='dirname "$$(command -v go)"' >> "$GITHUB_PATH"
+
     # Initializes the CodeQL tools for scanning.
     - name: Initialize CodeQL
       # yamllint disable-line rule:line-length
@@ -50,8 +58,9 @@ jobs:
     - name: Build library and CLI modules
       if: matrix.language == 'go'
       run: |
-        make shell CMD='GOWORK=off go build ./...'
-        make cli
+        GOWORK=off go build -a ./...
+        GOWORK="$PWD/.cache/cli-work/go.work" \
+          go build -a -o go-yaml ./cmd/go-yaml
 
     - name: Perform CodeQL Analysis
       # yamllint disable-line rule:line-length

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
+	"go.yaml.in/yaml/v4/cmd/go-yaml/internal/textarea"
 )
 
 func TestTUIRunArgs(t *testing.T) {
@@ -387,7 +387,7 @@ func TestTUIOptionChangesRunWithoutLive(t *testing.T) {
 	}
 	for _, kind := range []string{"keyboard", "mouse", "pane keyboard", "pane mouse", "vim"} {
 		m := newModel()
-		m.controls.selected = 0
+		m.controls.selected = 1
 		var cmd tea.Cmd
 		switch kind {
 		case "keyboard":
@@ -454,7 +454,7 @@ func TestTUIConfigPanelLayout(t *testing.T) {
 	m := &tuiModel{config: textarea.New()}
 	m.config.SetValue("version: 1\nargs: [-y]\nlive: true\n")
 	view := m.controlView()
-	if !strings.HasPrefix(view, "  Options:\n› [ ] compact-seq-indent\n") {
+	if !strings.HasPrefix(view, "  Options:\n› [Version defaults: none ▾]\n  [ ] compact-seq-indent\n") {
 		t.Fatal(view)
 	}
 	if !strings.Contains(view, "\n\n  [+] Live run\n\n  [Layout: Columns ▾]\n\n  [Reset Config]") {
@@ -473,7 +473,7 @@ func TestTUIConfigPanelLayout(t *testing.T) {
 			t.Fatalf("non-control row %d selectable", row)
 		}
 	}
-	m.controls.selected = 0
+	m.controls.selected = 1
 	if !strings.Contains(m.controlView(), "› [ ] compact-seq-indent") {
 		t.Fatal("selection moved to wrong row")
 	}
@@ -967,7 +967,7 @@ func TestTUIIndentMenu(t *testing.T) {
 	for n := 2; n <= 9; n++ {
 		if n%2 == 0 {
 			m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-			for m.controls.menuChoice != n-2 {
+			for m.controls.menuChoice != n-1 {
 				m.Update(tea.KeyMsg{Type: tea.KeyDown})
 			}
 			_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -978,7 +978,7 @@ func TestTUIIndentMenu(t *testing.T) {
 			r := m.controls.rects[2]
 			m.Update(tea.MouseMsg{X: r.x + 4, Y: r.y + len(tuiBooleans) + 4, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 			r = m.configMenuRect()
-			_, cmd := m.Update(tea.MouseMsg{X: r.x + 1, Y: r.y + 1 + n - 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+			_, cmd := m.Update(tea.MouseMsg{X: r.x + 1, Y: r.y + 1 + n - 1, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 			if cmd == nil {
 				t.Fatal("mouse indent selection did not rerun")
 			}
@@ -1045,7 +1045,7 @@ func TestTUIVersionAndWidthControls(t *testing.T) {
 	m.config.SetValue("output: yaml\nlive: false\nindent: 6\noptions:\n  unicode: false\n")
 	m.resize()
 	for _, preset := range []string{"v2", "v3", "v4"} {
-		m.controls.selected = len(tuiBooleans)
+		m.controls.selected = 0
 		m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 		for m.configMenuChoices()[m.controls.menuChoice] != preset {
 			m.Update(tea.KeyMsg{Type: tea.KeyDown})
@@ -1056,8 +1056,8 @@ func TestTUIVersionAndWidthControls(t *testing.T) {
 		}
 		m.cancel()
 		s, err := m.session()
-		if err != nil || tuiDefaults(s.Args) != preset || tuiIndent(s.Args) != 6 || !strings.Contains(strings.Join(s.Args, " "), "no-unicode") {
-			t.Fatal("preset lost explicit overrides")
+		if err != nil || tuiDefaults(s.Args) != preset || tuiIndent(s.Args) != map[string]int{"v2": 2, "v3": 4, "v4": 2}[preset] || strings.Contains(strings.Join(s.Args, " "), "no-unicode") {
+			t.Fatal("preset did not populate its options")
 		}
 	}
 	for _, width := range []int{-1, 40, 60, 80, 100, 120, 160} {
@@ -1099,12 +1099,154 @@ func TestTUIVersionAndWidthControls(t *testing.T) {
 	}
 	m.resetConfig()
 	s, _ = m.session()
-	if tuiDefaults(s.Args) != "v4" || tuiWidth(s.Args) != 80 {
+	if tuiDefaults(s.Args) != "none" || tuiWidth(s.Args) != 80 {
 		t.Fatal("reset did not restore defaults")
 	}
 	for _, invalid := range []string{"version-defaults: v5\n", "line-width: wide\n"} {
 		if _, err := decodeTUISession([]byte(invalid)); err == nil {
 			t.Fatal("invalid setting accepted")
 		}
+	}
+}
+
+func TestIndentDefault(t *testing.T) {
+	for _, preset := range []string{"v2", "v3", "v4"} {
+		args := []string{"-y", "-o", preset, "-o", "indent=8,no-unicode"}
+		if tuiIndentLabel(args) != "8" {
+			t.Fatal("explicit indent missing")
+		}
+		args = tuiSetIndent(args, "default")
+		if tuiIndentLabel(args) != "default" {
+			t.Fatal("indent override retained")
+		}
+		want := 2
+		if preset == "v3" {
+			want = 4
+		}
+		if tuiIndent(args) != want {
+			t.Fatal("default did not follow preset")
+		}
+		data, err := encodeTUISession(tuiSession{Version: 1, Args: args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := decodeTUISession(data)
+		if err != nil || tuiIndentLabel(s.Args) != "default" || !strings.Contains(string(data), "\nindent:\n") {
+			t.Fatal("default not persisted as blank")
+		}
+		if !strings.Contains(strings.Join(s.Args, " "), "no-unicode") {
+			t.Fatal("other option lost")
+		}
+		if tuiIndentLabel(tuiSetIndent(s.Args, "2")) != "2" {
+			t.Fatal("explicit 2 confused with default")
+		}
+	}
+}
+
+func TestVersionPresetSelections(t *testing.T) {
+	if tuiDefaults([]string{"-y"}) != "none" {
+		t.Fatal("unset preset is not none")
+	}
+	for _, preset := range []string{"v2", "v3", "v4"} {
+		args := tuiSetDefaults([]string{"-y", "-o", "canonical,no-unicode,no-unique-keys,indent=9,width=120"}, preset)
+		data, err := encodeTUISession(tuiSession{Version: 1, Args: args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := decodeTUISession(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, option := range []string{"unicode", "unique-keys", "canonical"} {
+			found := false
+			for _, arg := range s.Args {
+				if arg == option {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatalf("%s missing %s", preset, option)
+			}
+		}
+		compact := "no-compact-seq-indent"
+		if preset == "v4" {
+			compact = "compact-seq-indent"
+		}
+		if !strings.Contains(strings.Join(s.Args, " "), "-o "+compact) || tuiWidth(s.Args) != 80 {
+			t.Fatal("preset values not applied")
+		}
+		none := tuiSetDefaults(s.Args, "none")
+		if tuiDefaults(none) != "none" || tuiIndentLabel(none) != tuiIndentLabel(s.Args) {
+			t.Fatal("none did not retain explicit selections")
+		}
+	}
+}
+
+func TestInputArgumentBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		args    []string
+		operand string
+	}{
+		{[]string{"-y", "--", "--tui"}, "--tui"},
+		{[]string{"-C", "--tui", "-y", "input.yaml"}, "input.yaml"},
+		{[]string{"-y", "-"}, "-"},
+	} {
+		args, operand, err := splitInputArgs(tc.args)
+		if err != nil || operand != tc.operand {
+			t.Fatalf("%v: %q %v", tc.args, operand, err)
+		}
+		command, err := tuiCLICommand("/tmp/go-yaml", "/tmp", args)
+		if err != nil || !strings.HasSuffix(command, ".go-yaml/input.yaml") {
+			t.Fatal(command, err)
+		}
+	}
+	command, err := tuiCLICommand("/tmp/go-yaml", "/tmp", []string{"-y", "-"})
+	if err != nil || command != "./go-yaml -y .go-yaml/input.yaml" {
+		t.Fatal(command, err)
+	}
+}
+
+func TestConfigSelectionScroll(t *testing.T) {
+	m := &tuiModel{input: textarea.New(), config: textarea.New(), output: viewport.New(10, 10), width: 80, height: 24, configVisible: true, focus: 2}
+	m.config.SetValue("live: false\n")
+	m.controls.selected = tuiResetIndex()
+	m.resize()
+	view := m.panelsView()
+	if !strings.Contains(view, "Reset Config") || m.controls.scroll == 0 {
+		t.Fatal("selected control clipped")
+	}
+	m.controls.selected = 0
+	m.panelsView()
+	if m.controls.scroll > 1 {
+		t.Fatal("first control did not scroll back")
+	}
+}
+
+func TestUnchangedInputEditorKeepsRun(t *testing.T) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chdir(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := os.Chdir(cwd); err != nil {
+			t.Error(err)
+		}
+	}()
+	m := &tuiModel{input: textarea.New(), config: textarea.New(), output: viewport.New(20, 10), revision: 7, status: "Running"}
+	m.config.SetValue("live: false\n")
+	m.input.SetValue("key: value\n")
+	if err = m.save(); err != nil {
+		t.Fatal(err)
+	}
+	_, cmd := m.Update(tuiEditorDone{panel: 0})
+	if cmd != nil || m.revision != 7 {
+		t.Fatal("unchanged editor invalidated run")
+	}
+	m.Update(tuiResult{revision: 7, output: "completed"})
+	if m.status != "Ready" {
+		t.Fatal("in-flight result discarded")
 	}
 }

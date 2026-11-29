@@ -7,6 +7,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/url"
 	"os"
@@ -172,6 +173,21 @@ func Register() error {
 				t.Fatalf("unexpected module cache path %q", source)
 			}
 			target := filepath.Join(proxy, relative)
+			if strings.HasSuffix(source, ".info") {
+				list := filepath.Join(filepath.Dir(target), "list")
+				if err := os.MkdirAll(filepath.Dir(list), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				f, err := os.OpenFile(list, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, err = fmt.Fprintln(f, dependency.Version)
+				closeErr := f.Close()
+				if err != nil || closeErr != nil {
+					t.Fatalf("write proxy list: %v %v", err, closeErr)
+				}
+			}
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 				t.Fatal(err)
 			}

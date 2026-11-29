@@ -455,8 +455,8 @@ func stageNative(root, stage, goTool string) error {
 			}
 			if filepath.Ext(path) == ".go" {
 				data = []byte(strings.ReplaceAll(string(data),
-					"go.yaml.in/yaml/v4/cmd/go-yaml/internal/tui",
-					"go.yaml.in/yaml/v4/config-cli/internal/tui"))
+					"go.yaml.in/yaml/v4/cmd/go-yaml/internal/",
+					"go.yaml.in/yaml/v4/config-cli/internal/"))
 			}
 			return os.WriteFile(target, data, 0o644)
 		},

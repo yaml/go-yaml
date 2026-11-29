@@ -371,3 +371,26 @@ func diff(expected, actual string) string {
 
 	return result.String()
 }
+
+func TestTUIFlagParsing(t *testing.T) {
+	out, err := exec.Command(testBinary, "--tui", "--help").CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "--tui") {
+		t.Fatalf("help: %v %s", err, out)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "--tui"), []byte("key: value\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(testBinary, "-y", "--", "--tui")
+	cmd.Dir = dir
+	out, err = cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "key: value") {
+		t.Fatalf("operand: %v %s", err, out)
+	}
+	cmd = exec.Command(testBinary, "-C", "--tui", "-y")
+	cmd.Dir = dir
+	out, err = cmd.CombinedOutput()
+	if strings.Contains(string(out), "controlling terminal") {
+		t.Fatalf("flag value launched TUI: %v %s", err, out)
+	}
+}
