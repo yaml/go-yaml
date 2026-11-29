@@ -44,8 +44,9 @@ jobs:
       run: |
         make cli-workspace
         make shell CMD='go version'
-        make --no-print-directory shell \
-          CMD='dirname "$$(command -v go)"' >> "$GITHUB_PATH"
+        go_root=$(make --no-print-directory shell CMD='go env GOROOT')
+        cp -a "$go_root" "$RUNNER_TEMP/codeql-go"
+        echo "$RUNNER_TEMP/codeql-go/bin" >> "$GITHUB_PATH"
 
     # Initializes the CodeQL tools for scanning.
     - name: Initialize CodeQL
