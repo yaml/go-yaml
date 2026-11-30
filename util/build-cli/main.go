@@ -395,7 +395,13 @@ func buildCLIWithPlugins(
 		return err
 	}
 	defer os.Remove(binary)
-	cmd := exec.Command(goTool, "build", "-o", binary, ".")
+	versionCmd := exec.Command(perlTool, filepath.Join(root, "util/build-version"))
+	versionCmd.Dir = root
+	versionFlags, err := versionCmd.Output()
+	if err != nil {
+		return fmt.Errorf("resolve build versions: %w", err)
+	}
+	cmd := exec.Command(goTool, "build", "-ldflags", strings.TrimSpace(string(versionFlags)), "-o", binary, ".")
 	cmd.Dir = stage
 	cmd.Env = buildEnvironment("off")
 	if out, err := cmd.CombinedOutput(); err != nil {

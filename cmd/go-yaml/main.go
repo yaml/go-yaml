@@ -26,9 +26,6 @@ import (
 	"go.yaml.in/yaml/v4/plugin/tabindent"
 )
 
-// version matches the library release tag and is updated with each release.
-const version = "4.0.0"
-
 // defaultConfig is populated only in a configured CLI build.
 var defaultConfig string
 
@@ -393,6 +390,7 @@ func buildOptions(configFile string, optionFlags []string, pluginSpecs ...string
 
 // main reads YAML from stdin, parses it, and outputs the node structure
 func main() {
+	showVersion := flag.Bool("version", false, "Show CLI and library versions")
 	useTUI := flag.Bool("tui", false, "Open interactive workbench")
 
 	sessionFile := flag.String("session", "", "Open and save a named TUI session")
@@ -496,6 +494,10 @@ func main() {
 		return
 	}
 	flag.Parse()
+	if *showVersion {
+		fmt.Println(versionText())
+		return
+	}
 
 	if *showHelp && (*useTUI || *sessionFile != "") {
 		printHelp()
@@ -533,6 +535,7 @@ func main() {
 			args = append(args, "--")
 			args = append(args, flag.Args()...)
 		}
+		_, version := currentVersions()
 		if err := tui.Start(args, tui.StartOptions{
 			Session: *sessionFile, Version: version, UseHomeTemplate: *useTUI, OutputFormats: outputFormats,
 		}); err != nil {
@@ -884,7 +887,7 @@ func ProcessNodeUnmarshal(reader io.Reader, profuse bool) error {
 
 // printHelp displays the help information for the program
 func printHelp() {
-	fmt.Printf(`go-yaml version %s
+	fmt.Printf(`%s
 
 The 'go-yaml' tool shows how the go.yaml.in/yaml/v4 library handles YAML both
 internally and externally. It is a tool for testing and debugging the library.
@@ -940,10 +943,11 @@ Configuration:
   -C, --config     Load options from YAML config file
 
 Other Options:
+  --version       Show CLI and library versions
   --tui           Open interactive workbench (also the default with no args)
   --session FILE  Open and save a named TUI session
   --tui -Y -J     Open TUI with up to six ordered output format flags
   -h, --help       Show this help information
 
-`, version)
+`, versionText())
 }

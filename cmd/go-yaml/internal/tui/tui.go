@@ -548,7 +548,7 @@ func Start(args []string, options ...StartOptions) error {
 	initialInput := m.input.Value()
 	work := newWorkbench(m, opt)
 	if opt.Version != "" {
-		work.settings.GoYAML = "v" + strings.TrimPrefix(opt.Version, "v")
+		work.settings.GoYAML = opt.Version
 	}
 	if work.loadError != nil {
 		return work.loadError

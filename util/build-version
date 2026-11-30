@@ -1,0 +1,34 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+
+sub git {
+    open my $fh, '-|', 'git', @_ or return '';
+    local $/;
+    my $value = <$fh> // '';
+    close $fh or return '';
+    $value =~ s/\s+\z//;
+    return $value;
+}
+
+sub version {
+    my ($prefix) = @_;
+    my $value = git('describe', '--tags', '--match', "${prefix}v[0-9]*",
+        '--dirty', '--always');
+    return '(devel)' unless length $value;
+    $value =~ s/^\Q$prefix\E//;
+    if ($value =~ /^v\d/) {
+        $value =~ s/-(\d+)-g([a-f0-9]+)(-dirty)?$/"+$1-$2" . ($3 \/\/ '')/e;
+    } elsif ($prefix eq 'cmd/go-yaml/' &&
+        length git('rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main')) {
+        my $count = git('rev-list', '--count', 'origin/main..HEAD');
+        $value = "v0.0.0+$count-$value";
+    } else {
+        $value = "devel-$value";
+    }
+    die "Invalid version from Git\n" unless $value =~ /^[\w.+-]+$/;
+    return $value;
+}
+
+print '-X main.buildCLIVersion=', version('cmd/go-yaml/'),
+    ' -X main.buildLibraryVersion=', version(''), "\n";

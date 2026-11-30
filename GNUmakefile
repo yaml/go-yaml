@@ -206,16 +206,16 @@ export GO_YAML_BUILD_PERL = $(PERL)
 REFERENCE-PARSER-LOCAL ?= 0
 export GO_YAML_REFERENCE_PARSER_LOCAL = $(REFERENCE-PARSER-LOCAL)
 
-cli: $(GO) .cache/cli-work/go.work
+cli: $(GO) $(PERL) .cache/cli-work/go.work
 ifneq ($(strip $(CONFIG)$(PLUGIN)$(PLUGIN-PACKAGE)),)
 cli: $(PERL)
 	go run ./util/build-cli
 else
-	GOWORK="$(CURDIR)/.cache/cli-work/go.work" go build -o $(CLI-BINARY) ./cmd/go-yaml
+	GOWORK="$(CURDIR)/.cache/cli-work/go.work" go build -ldflags="$$($(PERL) util/build-version)" -o $(CLI-BINARY) ./cmd/go-yaml
 endif
 
-$(CLI-BINARY): $(GO) .cache/cli-work/go.work
-	GOWORK="$(CURDIR)/.cache/cli-work/go.work" go build -o $@ ./cmd/$@
+$(CLI-BINARY): $(GO) $(PERL) .cache/cli-work/go.work
+	GOWORK="$(CURDIR)/.cache/cli-work/go.work" go build -ldflags="$$($(PERL) util/build-version)" -o $@ ./cmd/$@
 
 # Create release notes as a draft after the annotated tag is published.
 export GO_YAML_RELEASE_VERSION = $(v)
@@ -234,6 +234,7 @@ release: $(GH)
 
 test-release: $(PERL)
 	$(PERL) util/release.t
+	$(PERL) util/build-version.t
 
 # Render the README image with the current CLI and demo sources.
 # Chrome's Unix socket path is too long under the project-local TMPDIR.

@@ -60,6 +60,16 @@ Until that coordinated release, build this development version with `make cli`.
 The temporary library pin refers to the published base commit; it is replaced
 by the workspace during development and must be advanced before release.
 
+## Version information
+
+Run `go-yaml --version` to show the CLI and library versions separately.
+Installed releases use Go module build information.
+Make builds derive both versions from their respective Git tags, including
+commit distance and tracked changes, for example `v4.0.0+12-6dd3bf8-dirty`.
+Until a CLI tag exists, local builds use a display-only `v0.0.0` baseline
+with the commit count relative to the local `origin/main` reference.
+Direct development builds without version metadata report `(devel)`.
+
 ## Multiple output formats
 
 Specify multiple output flags to process the same input in command-line order.
