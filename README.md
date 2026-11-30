@@ -254,6 +254,7 @@ configuration, dependencies, and limitations of each processing path.
 | [Options guide](docs/options.md) | Control loading and output |
 | [Plugin guide](docs/plugin.md) | Configure or write extensions |
 | [CLI guide](cmd/go-yaml/README.md) | Inspect stages and build custom commands |
+| [TUI guide](cmd/go-yaml/internal/tui/README.md) | Compare outputs and share interactive sessions |
 | [Examples](example/README.md) | Run complete Go programs |
 | [Contributor guide](CONTRIBUTING.md) | Build, test, and contribute |
 

@@ -394,3 +394,49 @@ func TestTUIFlagParsing(t *testing.T) {
 		t.Fatalf("flag value launched TUI: %v %s", err, out)
 	}
 }
+
+func TestNamedSessionFlag(t *testing.T) {
+	out, err := exec.Command(testBinary, "--session=custom.yaml", "--help").CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "--session FILE") {
+		t.Fatalf("session help: %v %s", err, out)
+	}
+	cmd := exec.Command(testBinary, "--session=missing.yaml")
+	cmd.Dir = t.TempDir()
+	out, err = cmd.CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "missing.yaml") || strings.Contains(string(out), "controlling terminal") {
+		t.Fatalf("missing session: %v %s", err, out)
+	}
+}
+
+func TestPluginListing(t *testing.T) {
+	for _, args := range [][]string{{"--plugin"}, {"--plugin", "-y"}, {"--plugin", "help"}, {"--plugin", "?"}, {"--plugin="}} {
+		out, err := exec.Command(testBinary, args...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %v %s", args, err, out)
+		}
+		for _, name := range []string{"Available plugins for --plugin", "alias-data", "tab-indent", "yaml-parser=go-yaml"} {
+			if !strings.Contains(string(out), name) {
+				t.Fatalf("%v missing %s: %s", args, name, out)
+			}
+		}
+		if strings.Contains(string(out), "Available options for -o") {
+			t.Fatal("listed options instead of plugins")
+		}
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "--plugin"), []byte("key: value\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(testBinary, "-y", "--", "--plugin")
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "key: value") {
+		t.Fatalf("operand misread: %v %s", err, out)
+	}
+	cmd = exec.Command(testBinary, "-C", "--plugin", "-y")
+	cmd.Dir = dir
+	out, _ = cmd.CombinedOutput()
+	if strings.Contains(string(out), "Available plugins") {
+		t.Fatal("config filename triggered listing")
+	}
+}

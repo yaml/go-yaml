@@ -10,6 +10,7 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"time"
@@ -40,6 +41,7 @@ type tuiEditorDone struct {
 	panel int
 }
 type tuiModel struct {
+	saveOverride                   func() error
 	configEditError                string
 	configEditDiscard              bool
 	quitPending                    bool
@@ -61,7 +63,7 @@ type tuiModel struct {
 }
 
 func atomicTUIFile(path string, data []byte) error {
-	f, err := os.CreateTemp(".go-yaml", ".save-*")
+	f, err := os.CreateTemp(filepath.Dir(path), ".save-*")
 	if err != nil {
 		return err
 	}
@@ -107,6 +109,9 @@ func (m *tuiModel) session() (tuiSession, error) {
 }
 
 func (m *tuiModel) save() error {
+	if m.saveOverride != nil {
+		return m.saveOverride()
+	}
 	if err := os.MkdirAll(".go-yaml", 0o700); err != nil {
 		return err
 	}
@@ -476,8 +481,27 @@ func (m *tuiModel) View() (view string) {
 	return m.toolbar() + "\n" + m.panelsView() + "\n" + status + "\n" + hint
 }
 
+// StartOptions selects the session file and records the running CLI version.
+type StartOptions struct {
+	Session string
+	Version string
+}
+
 // Start opens the terminal interface with the supplied CLI arguments.
-func Start(args []string) error {
+func Start(args []string, options ...StartOptions) error {
+	opt := StartOptions{}
+	if len(options) > 0 {
+		opt = options[0]
+	}
+	if opt.Session == "" {
+		if err := ignoreWorkspace(); err != nil {
+			return err
+		}
+		if err := migrateWorkspace(); err != nil {
+			return err
+		}
+	}
+
 	args, operand, err := splitInputArgs(args)
 	if err != nil {
 		return err
@@ -485,8 +509,9 @@ func Start(args []string) error {
 	m := &tuiModel{input: textarea.New(), config: textarea.New(), output: viewport.New(30, 20), status: "Ready"}
 	m.input.CharLimit = 0
 	m.config.CharLimit = 0
-	m.input.SetValue("hello: world\nitems:\n- YAML\n- Go\n")
-	s := tuiSession{Version: 1, Args: []string{"-y"}, Live: true}
+	m.input.SetValue(exampleInput)
+	layout, _ := tuiChoice(defaultWorkspace().Layout, tuiLayoutNames())
+	s := tuiSession{Version: 1, Args: []string{"-y"}, Live: true, Layout: layout}
 	if data, err := os.ReadFile(".go-yaml/input.yaml"); err == nil {
 		m.input.SetValue(string(data))
 	}
@@ -507,6 +532,7 @@ func Start(args []string) error {
 		}
 		m.input.SetValue(string(data))
 	}
+	externalInput := operand != ""
 	stat, err := os.Stdin.Stat()
 	if err != nil {
 		return err
@@ -516,16 +542,38 @@ func Start(args []string) error {
 		if err != nil {
 			return err
 		}
-		m.input.SetValue(string(data))
+		if len(data) > 0 || operand == "-" {
+			externalInput = true
+			m.input.SetValue(string(data))
+		}
+	}
+	m.syncControls()
+	m.input.Focus()
+	initialInput := m.input.Value()
+	work := newWorkbench(m, opt.Session)
+	if opt.Version != "" {
+		work.settings.GoYAML = "v" + strings.TrimPrefix(opt.Version, "v")
+	}
+	if work.loadError != nil {
+		return work.loadError
+	}
+	if externalInput {
+		m.input.SetValue(initialInput)
+	}
+	if len(args) > 0 && work.invalid == "" {
+		configured, err := settingsFromSession(s)
+		if err != nil {
+			return err
+		}
+		work.settings.Outputs[1] = configured
+		work.sync()
 	}
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {
 		return fmt.Errorf("TUI requires a controlling terminal: %w", err)
 	}
 	defer tty.Close()
-	m.syncControls()
-	m.input.Focus()
-	_, err = tea.NewProgram(m, tea.WithInput(tty), tea.WithOutput(tty), tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
+	_, err = tea.NewProgram(work, tea.WithInput(tty), tea.WithOutput(tty), tea.WithAltScreen()).Run()
 	return err
 }
 

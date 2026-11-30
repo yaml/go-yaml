@@ -271,7 +271,8 @@ type Model struct {
 
 	// viewport is the vertically-scrollable viewport of the multi-line text
 	// input.
-	viewport *viewport.Model
+	viewport     *viewport.Model
+	manualScroll bool
 
 	// rune sanitizer for input.
 }
@@ -577,6 +578,13 @@ func (m *Model) CursorStart() {
 	m.SetCursor(0)
 }
 
+// GotoTop moves the cursor and viewport to the beginning of the document.
+func (m *Model) GotoTop() {
+	m.manualScroll = false
+	m.moveToBegin()
+	m.viewport.GotoTop()
+}
+
 // CursorEnd moves the cursor to the end of the input field.
 func (m *Model) CursorEnd() {
 	m.SetCursor(len(m.value[m.row]))
@@ -605,6 +613,7 @@ func (m *Model) Blur() {
 
 // Reset sets the input to its default state with no input.
 func (m *Model) Reset() {
+	m.manualScroll = false
 	startCap := m.MaxHeight
 	if startCap <= 0 {
 		startCap = defaultMaxHeight
@@ -1089,7 +1098,15 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	}
 	cmds = append(cmds, cmd)
 
-	m.repositionView()
+	if _, ok := msg.(tea.KeyMsg); ok {
+		m.manualScroll = false
+	}
+	if newRow != oldRow || newCol != oldCol {
+		m.manualScroll = false
+	}
+	if !m.manualScroll {
+		m.repositionView()
+	}
 
 	return m, tea.Batch(cmds...)
 }
@@ -1500,6 +1517,7 @@ func max(a, b int) int {
 
 // Click moves the cursor using coordinates relative to the editor.
 func (m *Model) Click(x, y int) {
+	m.manualScroll = false
 	target := m.viewport.YOffset + y
 	gutter := m.promptWidth
 	if m.ShowLineNumbers {
@@ -1533,4 +1551,25 @@ func (m *Model) Click(x, y int) {
 	m.row = len(m.value) - 1
 	m.CursorEnd()
 	m.repositionView()
+}
+
+// Scroll moves the viewport without changing the document or cursor.
+func (m *Model) Scroll(lines int) {
+	m.View()
+	m.manualScroll = true
+	total := 0
+	for _, line := range m.value {
+		total += len(m.memoizedWrap(line, m.width))
+	}
+	last := max(0, total-m.viewport.Height)
+	m.viewport.SetYOffset(clamp(m.viewport.YOffset+lines, 0, last))
+}
+
+// ScrollPosition reports the viewport offset and wrapped document line count.
+func (m Model) ScrollPosition() (int, int) {
+	total := 0
+	for _, line := range m.value {
+		total += len(m.memoizedWrap(line, m.width))
+	}
+	return m.viewport.YOffset, total
 }

@@ -25,7 +25,7 @@ type tuiNavItem struct {
 }
 
 func (m *tuiModel) navItems() []tuiNavItem {
-	config, help := "Config", "Help"
+	config, help := "Options", "Help"
 	if m.configVisible {
 		config += " +"
 	}

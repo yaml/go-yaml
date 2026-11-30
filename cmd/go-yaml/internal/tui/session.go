@@ -55,6 +55,9 @@ func decodeTUISession(data []byte) (tuiSession, error) {
 	if header.Version == 1 {
 		var s tuiSession
 		err := yaml.Load(data, &s, yaml.WithKnownFields(), yaml.WithSingleDocument(), yaml.WithUniqueKeys())
+		if s.Layout == 4 {
+			s.Layout = 3
+		}
 		return s, err
 	}
 	if header.Version != 0 && header.Version != 2 {
@@ -63,6 +66,9 @@ func decodeTUISession(data []byte) (tuiSession, error) {
 	var saved tuiSavedSession
 	if err := yaml.Load(data, &saved, yaml.WithKnownFields(), yaml.WithSingleDocument(), yaml.WithUniqueKeys()); err != nil {
 		return tuiSession{}, err
+	}
+	if saved.Layout == "focus" {
+		saved.Layout = "grid"
 	}
 	if saved.Layout == "" {
 		saved.Layout = "columns"

@@ -87,7 +87,7 @@ SHELL-NAME := makes go-yaml
 include $(MAKES)/clean.mk
 include $(MAKES)/shell.mk
 
-MAKES-CLEAN := $(CLI-BINARY) $(GOLANGCI-LINT) *.so
+MAKES-CLEAN := $(CLI-BINARY) $(GOLANGCI-LINT) *.so .go-yaml.yaml
 MAKES-REALCLEAN := $(dir $(YTS-DIR))
 
 SHELL-SCRIPTS = \

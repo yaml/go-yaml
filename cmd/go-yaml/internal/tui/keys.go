@@ -6,14 +6,15 @@ package tui
 import "strings"
 
 const (
-	tuiConfigKey  = "ctrl+g"
-	tuiHelpKey    = "ctrl+h"
-	tuiEditKey    = "ctrl+e"
-	tuiRunKey     = "ctrl+r"
-	tuiCommandKey = "ctrl+s"
-	tuiLayoutKey  = "ctrl+n"
-	tuiClearKey   = "ctrl+l"
-	tuiQuitKey    = "ctrl+q"
+	tuiConfigKey   = "ctrl+o"
+	tuiHelpKey     = "ctrl+h"
+	tuiEditKey     = "ctrl+e"
+	tuiRunKey      = "ctrl+r"
+	tuiCommandKey  = "ctrl+s"
+	tuiLayoutKey   = "ctrl+n"
+	tuiMaximizeKey = "ctrl+x"
+	tuiClearKey    = "ctrl+l"
+	tuiQuitKey     = "ctrl+q"
 )
 
 func tuiKeyLabel(key string) string {
@@ -33,9 +34,9 @@ func tuiKeyLabel(key string) string {
 
 func tuiShortcutHelp(separator string) string {
 	bindings := []struct{ key, action string }{
-		{tuiConfigKey, "toggle config pane"},
+		{tuiConfigKey, "toggle options pane"},
 		{tuiHelpKey, "toggle help pane"},
-		{tuiEditKey, "external edit"},
+		{tuiEditKey, "external edit current pane"},
 		{tuiRunKey, "run"},
 		{tuiCommandKey, "show CLI command"},
 		{tuiLayoutKey, "change layout"},

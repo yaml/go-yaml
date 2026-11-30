@@ -4,11 +4,12 @@
 package tui
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 )
 
-func tuiCLICommand(binary, cwd string, args []string) (string, error) {
+func tuiCLICommand(binary, cwd string, args []string, input ...string) (string, error) {
 	args, _, err := splitInputArgs(args)
 	if err != nil {
 		return "", err
@@ -24,6 +25,14 @@ func tuiCLICommand(binary, cwd string, args []string) (string, error) {
 	parts := []string{shellQuote(relative)}
 	for _, arg := range args {
 		parts = append(parts, shellQuote(arg))
+	}
+	if len(input) > 0 {
+		if strings.ContainsRune(input[0], 0) {
+			return "", errors.New("bash here-strings cannot represent NUL bytes")
+		}
+		text := strings.TrimSuffix(input[0], "\n")
+		text = strings.NewReplacer("\\", "\\\\", "'", "\\'", "\n", "\\n", "\r", "\\r", "\t", "\\t").Replace(text)
+		return "<<<$'" + text + "' " + strings.Join(parts, " "), nil
 	}
 	parts = append(parts, ".go-yaml/input.yaml")
 	return strings.Join(parts, " "), nil

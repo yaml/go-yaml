@@ -185,3 +185,23 @@ func normalizeVersion(version string) (string, bool) {
 	}
 	return match[1], true
 }
+
+// Registrations returns a sorted snapshot of the registered implementations.
+func (r *Registry) Registrations() []Registration {
+	r.RLock()
+	defer r.RUnlock()
+	var result []Registration
+	for api, implementations := range r.registrations {
+		for _, registration := range implementations {
+			registration.Default = r.defaults[api] == registration.Name
+			result = append(result, registration)
+		}
+	}
+	sort.Slice(result, func(i, j int) bool {
+		if result[i].API != result[j].API {
+			return result[i].API < result[j].API
+		}
+		return result[i].Name < result[j].Name
+	})
+	return result
+}

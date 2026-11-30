@@ -178,6 +178,11 @@ Use `plugin: {alias-data: {stream: false}}` for document scope or
 Set `plugin: {alias-data: {path: true}}` in an options file for dotted paths
 such as `*settings.server.port` and `*items.3.name`.
 This also enables stream anchors unless `stream: false` is explicit.
+Run `go-yaml --plugin` to list the plugin implementations linked into the
+executable, including configured build plugins and their available versions.
+`--plugin help`, `--plugin ?`, and `--plugin=` also list plugins.
+Default implementation labels describe selection defaults, not activation.
+
 Optional plugin implementations must be selected while building the command.
 
 `PLUGIN` contains only the plugin selector DSL:
@@ -338,65 +343,9 @@ See [reporting typed issues](../../docs/reporting.md) for fixture examples.
 
 ## Interactive workbench
 
-Run `go-yaml` without arguments, or add `--tui`, to open the terminal UI.
-Piped input initializes the input panel.
-A controlling terminal is required.
-An optional input filename initializes the pane; subsequent runs use its edits.
-Input bytes are preserved, including tabs and CRLF line endings.
-Tabs and carriage returns appear as visible markers in the editor.
-Config scrolls to keep keyboard selections visible; the mouse wheel navigates
-its controls.
+Run `go-yaml` without arguments, or use `--tui`, for the interactive workbench.
+Compare up to six independently configured output panes with the same input.
+Open a saved session with `go-yaml --session=my-session.yaml`.
 
-Use Tab/Shift-Tab to navigate panels and the top Config and Help buttons.
-Click buttons or activate them with Enter or Space.
-Config starts hidden; Ctrl-G or the Config button toggles it.
-Escape closes an open dropdown or dialog first, then configuration.
-Ctrl-H or Help toggles a third pane in the same position as Config.
-Terminals that send Ctrl-H for Backspace will open Help with Backspace too.
-Config and Help replace each other; Escape closes either pane.
-The selector beside the OUTPUT title changes output mode without opening Config.
-The Config panel’s Reset button restores Columns layout, YAML output, live run,
-and default options, clearing advanced arguments while preserving input text.
-Activate Reset with a mouse click or select it and press Enter/Space.
-Version defaults starts at none.
-Selecting v2, v3, or v4 sets Indent, Line width, compact-seq-indent, unicode,
-and unique-keys to that preset’s library values.
-Selecting none removes the preset while retaining the current option values.
-Line width offers Unlimited and 40, 60, 80, 100, 120, or 160 columns.
-Use `line-width:` in session YAML for any custom integer.
-The Indent dropdown selects default or 2–9 spaces and reruns processing.
-Default follows the selected version defaults without an explicit override.
-The session YAML stores this as `indent:`; blank uses the default.
-Boolean controls show `[+]` for true, `[-]` for false, and `[ ]` for default.
-Ctrl-E in input opens `$VISUAL`/`$EDITOR` (falling back to vi).
-Ctrl-R runs immediately, and Ctrl-S copies and shows the CLI command.
-Ctrl-N cycles layouts.
-Ctrl-L clears and focuses Input.
-Ctrl-Q saves and exits; Escape closes dialogs.
-Ctrl-C prompts for a second Ctrl-C to save and exit.
-Any other key or mouse action cancels the quit prompt.
-Ctrl-V remains available for paste; use End for end-of-line navigation.
-Function keys are not bound.
-Edits trigger live runs after 300 milliseconds.
-Click `[Clear]` beside INPUT to empty and save the input.
-Clearing immediately refreshes output when live run is enabled.
-
-The configuration panel updates the saved YAML session.
-Additional CLI arguments can be stored in its `args` sequence.
-Use `-C` in that sequence to select an existing YAML options file.
-Input and session settings are saved in the launch directory's ignored
-`.go-yaml/` directory and restored on startup.
-
-The command appears in a bordered box confirming clipboard success.
-If clipboard access fails, the box reports that failure and still shows the command.
-
-Configuration is saved as YAML without a version field, with named `layout` and `output`
-selections and comments listing every available choice.
-The `options` mapping always includes every boolean control.
-Blank values inherit defaults; `true` and `false` set explicit overrides.
-Ctrl-E in configuration opens `.go-yaml/session.yaml` in Vim.
-Option changes always rerun the command, including changes made in Vim.
-Live mode controls automatic reruns for input edits.
-Layout changes only redraw the interface.
-Invalid edits remain on disk for repair and prevent configuration autosave.
-Escape closes configuration.
+See the [full TUI guide](internal/tui/README.md) for controls, layouts,
+session files, personal defaults, and sharing bug reproductions.

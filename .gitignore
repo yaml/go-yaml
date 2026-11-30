@@ -6,7 +6,8 @@
 /go-yaml
 *.so
 
-.go-yaml/
+.go-yaml.yaml
+.go-yaml.backup*
 
 /go.work
 /go.work.sum

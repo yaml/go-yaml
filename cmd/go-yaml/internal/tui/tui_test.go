@@ -212,9 +212,9 @@ func TestTUIConfigShortcut(t *testing.T) {
 		m.setFocus(1)
 		m.setFocus(focus)
 		previous := m.lastWorkspace
-		m.Update(tea.KeyMsg{Type: tea.KeyCtrlG})
+		m.Update(tea.KeyMsg{Type: tea.KeyCtrlO})
 		if !m.configVisible || m.focus != 2 {
-			t.Fatal("Ctrl-G did not open config")
+			t.Fatal("Ctrl-O did not open config")
 		}
 		m.controls.dropdown = true
 		m.Update(tea.KeyMsg{Type: tea.KeyEsc})
@@ -234,11 +234,11 @@ func TestTUIConfigShortcut(t *testing.T) {
 		if cmd != nil {
 			t.Fatal("Escape in workspace should do nothing")
 		}
-		m.Update(tea.KeyMsg{Type: tea.KeyCtrlG})
+		m.Update(tea.KeyMsg{Type: tea.KeyCtrlO})
 		m.controls.dropdown = true
-		m.Update(tea.KeyMsg{Type: tea.KeyCtrlG})
+		m.Update(tea.KeyMsg{Type: tea.KeyCtrlO})
 		if m.configVisible || m.controls.dropdown {
-			t.Fatal("Ctrl-G did not close config")
+			t.Fatal("Ctrl-O did not close config")
 		}
 	}
 }
@@ -322,7 +322,7 @@ func TestTUISelfDocumentingSession(t *testing.T) {
 	if strings.Contains(text, "version:") {
 		t.Fatal("version should not be written")
 	}
-	if !strings.Contains(text, "#   focus\n\noutput: events-detailed\n# Output choices:") {
+	if !strings.Contains(text, "#   grid\n\noutput: events-detailed\n# Output choices:") {
 		t.Fatal("unexpected layout spacing", text)
 	}
 	for _, name := range tuiOutputNames {
@@ -457,10 +457,10 @@ func TestTUIConfigPanelLayout(t *testing.T) {
 	if !strings.HasPrefix(view, "  Options:\n› [Version defaults: none ▾]\n  [ ] compact-seq-indent\n") {
 		t.Fatal(view)
 	}
-	if !strings.Contains(view, "\n\n  [+] Live run\n\n  [Layout: Columns ▾]\n\n  [Reset Config]") {
+	if !strings.Contains(view, "\n\n  [+] Live run\n\n  [Layout: Columns ▾]\n\n  [Reset Options]") {
 		t.Fatal(view)
 	}
-	if !strings.HasSuffix(view, "[+] true  [-] false [ ] default\nEnter/Space: change\nCtrl-E: Edit config in Vim\nEsc: Close config panel") {
+	if !strings.HasSuffix(view, "[+] true  [-] false [ ] default\nEnter/Space: change\nCtrl-E: Edit options in Vim\nEsc: Close options panel") {
 		t.Fatal(view)
 	}
 	for row, want := range []int{-1, 0, 1, 2, 3, 4} {
@@ -592,7 +592,7 @@ func TestTUIAuxiliaryPanePlacement(t *testing.T) {
 				t.Fatal("side pane not above workspace")
 			}
 			view := m.panelsView()
-			title := "CONFIG"
+			title := "OPTIONS"
 			if help {
 				title = "HELP"
 			}
@@ -653,7 +653,7 @@ func TestTUIResetConfig(t *testing.T) {
 		if err != nil || !reflect.DeepEqual(s, restored) {
 			t.Fatal("reset not persisted")
 		}
-		if !strings.Contains(m.controlView(), "› [Reset Config]") {
+		if !strings.Contains(m.controlView(), "› [Reset Options]") {
 			t.Fatal("reset focus missing")
 		}
 	}
@@ -1212,7 +1212,7 @@ func TestConfigSelectionScroll(t *testing.T) {
 	m.controls.selected = tuiResetIndex()
 	m.resize()
 	view := m.panelsView()
-	if !strings.Contains(view, "Reset Config") || m.controls.scroll == 0 {
+	if !strings.Contains(view, "Reset Options") || m.controls.scroll == 0 {
 		t.Fatal("selected control clipped")
 	}
 	m.controls.selected = 0

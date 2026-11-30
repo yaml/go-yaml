@@ -10,7 +10,7 @@ import (
 var (
 	tuiModes     = []string{"-y", "-Y", "-j", "-J", "-t", "-T", "-e", "-E", "-n", "-N"}
 	tuiModeNames = []string{"YAML", "YAML preserved", "JSON compact", "JSON pretty", "Tokens", "Tokens detailed", "Events", "Events detailed", "Nodes", "Nodes detailed"}
-	tuiLayouts   = []string{"Columns", "Stacked", "Rows", "Focus"}
+	tuiLayouts   = []string{"Columns", "Stacked", "Rows", "Grid"}
 	tuiBooleans  = []string{"compact-seq-indent", "unicode", "unique-keys", "canonical", "explicit-start", "explicit-end", "flow-simple-coll", "known-fields", "single-document", "all-documents", "stream-nodes"}
 )
 
@@ -35,7 +35,7 @@ func (m *tuiModel) syncControls() {
 	}
 	m.controls.split = s.Split
 	m.controls.layout = s.Layout
-	if m.controls.layout < 0 || m.controls.layout > 3 {
+	if m.controls.layout < 0 || m.controls.layout >= len(tuiLayouts) {
 		m.controls.layout = 0
 	}
 	for _, a := range s.Args {
@@ -184,12 +184,12 @@ func (m *tuiModel) controlView() string {
 	rows = append([]string{"  Options:"}, rows[:len(tuiBooleans)+3]...)
 	rows = append(rows, "")
 	rows = append(rows, footer[0], "", footer[1])
-	resetLabel := lipgloss.NewStyle().Foreground(lipgloss.Color("75")).Render("[Reset Config]")
+	resetLabel := lipgloss.NewStyle().Foreground(lipgloss.Color("75")).Render("[Reset Options]")
 	reset := "  " + resetLabel
 	if m.controls.selected == tuiResetIndex() {
 		reset = "› " + resetLabel
 	}
-	rows = append(rows, "", reset, "", "[+] true  [-] false [ ] default", "Enter/Space: change", tuiKeyLabel(tuiEditKey)+": Edit config in Vim", "Esc: Close config panel")
+	rows = append(rows, "", reset, "", "[+] true  [-] false [ ] default", "Enter/Space: change", tuiKeyLabel(tuiEditKey)+": Edit options in Vim", "Esc: Close options panel")
 
 	return strings.Join(rows, "\n")
 }
@@ -266,7 +266,7 @@ func (m *tuiModel) panelsView() string {
 	m.controls.scroll = maxTUI(0, minTUI(m.controls.scroll, len(configLines)-1))
 	end := minTUI(len(configLines), m.controls.scroll+height)
 	content := []string{m.input.View(), m.output.View(), strings.Join(configLines[m.controls.scroll:end], "\n")}
-	titles := []string{"INPUT", "OUTPUT", "CONFIG"}
+	titles := []string{"INPUT", "OUTPUT", "OPTIONS"}
 	if m.helpVisible {
 		titles[2] = "HELP"
 		content[2] = m.helpView()

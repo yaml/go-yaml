@@ -62,6 +62,26 @@ foo: &a1 bar
 ```
 
 
+### Using the Interactive TUI
+
+Run `./go-yaml` without arguments, or use `./go-yaml --tui`, to open the
+terminal workbench.
+It lets you edit YAML input and compare up to six outputs with independent
+formats and options, including tokens, events, nodes, and JSON.
+Use it to investigate differences and prepare bug reproductions.
+
+The TUI saves input, options, and cached output in `.go-yaml.yaml`.
+You can attach a copy to an issue or pull request so others can open it with:
+
+```bash
+./go-yaml --session my-session.yaml
+```
+
+Ctrl-S shows and copies a CLI command for the active output pane.
+See the [full TUI guide](cmd/go-yaml/internal/tui/README.md) for shortcuts,
+layouts, external editing, and session defaults.
+
+
 ### Coding Conventions
 
 - Follow standard Go coding conventions

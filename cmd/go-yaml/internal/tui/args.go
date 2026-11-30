@@ -22,8 +22,8 @@ func splitInputArgs(args []string) ([]string, string, error) {
 		}
 		flags = append(flags, arg)
 		key := strings.TrimLeft(arg, "-")
-		if strings.SplitN(key, "=", 2)[0] == "tui" {
-			return nil, "", errors.New("session args cannot include --tui")
+		if strings.SplitN(key, "=", 2)[0] == "tui" || strings.SplitN(key, "=", 2)[0] == "session" {
+			return nil, "", errors.New("session args cannot include --tui or --session")
 		}
 		if !strings.Contains(key, "=") && values[key] {
 			i++

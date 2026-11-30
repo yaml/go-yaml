@@ -1,0 +1,925 @@
+// Copyright 2026 The go-yaml Project Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package tui
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"time"
+
+	"github.com/atotto/clipboard"
+	"github.com/charmbracelet/bubbles/viewport"
+	tea "github.com/charmbracelet/bubbletea"
+	"go.yaml.in/yaml/v4/cmd/go-yaml/internal/textarea"
+)
+
+type (
+	paneResult struct {
+		slot, generation int
+		text             string
+	}
+	workTick   int
+	workEditor struct {
+		config      bool
+		err         error
+		discardPath string
+	}
+	workCopy struct {
+		generation int
+		err        error
+	}
+	outputRuntime struct {
+		editor     *tuiModel
+		view       viewport.Model
+		rect       tuiRect
+		generation int
+		cancel     context.CancelFunc
+		status     string
+	}
+)
+
+type (
+	workFocus struct {
+		kind string
+		slot int
+	}
+	workbench struct {
+		base                *tuiModel
+		settings            workspaceSettings
+		panes               [6]outputRuntime
+		active              int
+		focus               workFocus
+		sidebar             string
+		workspaceFocus      string
+		sessionPath         string
+		loadError           error
+		width, height       int
+		inputRect, sideRect tuiRect
+		single              bool
+		maximized           bool
+		globalRow           int
+		scroll              int
+		sideScrollManual    bool
+		menu                string
+		choice              int
+		modal, title        string
+		copyGeneration      int
+		invalid             string
+		discard             bool
+		quitPending         bool
+		revision            int
+		resumeRuns          [6]bool
+		editing             bool
+		editorPath          string
+		status              string
+	}
+)
+
+func newWorkbench(base *tuiModel, paths ...string) *workbench {
+	base.input.Prompt = ""
+	w := &workbench{base: base, settings: defaultWorkspace(), focus: workFocus{kind: "input"}, status: "Ready"}
+	w.sessionPath = ".go-yaml.yaml"
+	explicit := len(paths) > 0 && paths[0] != ""
+	if explicit {
+		w.sessionPath = paths[0]
+	}
+	source := w.sessionPath
+	if !explicit {
+		if _, err := os.Stat(source); os.IsNotExist(err) {
+			if home, err := os.UserHomeDir(); err == nil {
+				candidate := filepath.Join(home, ".go-yaml", "session.yaml")
+				if _, err := os.Stat(candidate); err == nil || !os.IsNotExist(err) {
+					source = candidate
+				}
+			}
+		}
+	}
+	if data, err := os.ReadFile(source); err == nil {
+		if s, e := decodeWorkspace(data); e == nil {
+			w.settings = s
+			base.input.SetValue(s.Input)
+		} else {
+			w.invalid = e.Error()
+			if source != w.sessionPath {
+				w.loadError = fmt.Errorf("%s: %w", source, e)
+			}
+		}
+	} else if explicit || source != w.sessionPath || !os.IsNotExist(err) {
+		w.invalid = err.Error()
+		w.loadError = err
+	} else if s, e := decodeTUISession([]byte(base.config.Value())); e == nil && s.Layout >= 0 && s.Layout < len(tuiLayouts) {
+		w.settings.Live = s.Live
+		w.settings.Layout = tuiLayoutNames()[s.Layout]
+		w.settings.Outputs[1], _ = settingsFromSession(s)
+	}
+
+	for i := range w.panes {
+		e := &tuiModel{input: textarea.New(), config: textarea.New(), output: viewport.New(1, 1), focus: 2}
+		e.config.CharLimit = 0
+		e.saveOverride = func() error { return nil }
+		w.panes[i] = outputRuntime{editor: e, view: viewport.New(1, 1)}
+	}
+	w.settings.Input = base.input.Value()
+	w.sync()
+	for i := 0; i < w.settings.Count; i++ {
+		if text := w.settings.Outputs[i+1].Text; text != nil {
+			w.panes[i].view.SetContent(*text)
+		}
+	}
+	return w
+}
+
+func (w *workbench) sync() {
+	layout, _ := tuiChoice(w.settings.Layout, tuiLayoutNames())
+	for i := 0; i < w.settings.Count; i++ {
+		s, err := w.settings.Outputs[i+1].session(w.settings.Live, layout)
+		if err != nil {
+			continue
+		}
+		data, _ := encodeTUISession(s)
+		e := w.panes[i].editor
+		e.config.SetValue(string(data))
+		e.syncControls()
+	}
+	if w.active >= w.settings.Count {
+		w.active = w.settings.Count - 1
+		if w.sidebar == "output" {
+			w.sidebar = ""
+			w.setFocus(workFocus{kind: "output", slot: w.active})
+		} else if w.focus.kind == "output" || w.focus.kind == "format" || w.focus.kind == "pane-config" {
+			w.setFocus(workFocus{kind: "output", slot: w.active})
+		}
+	}
+	w.geometry()
+}
+
+func (w *workbench) save() error {
+	if w.editing || w.invalid != "" {
+		return nil
+	}
+	w.settings.Input = w.base.input.Value()
+	data, err := encodeWorkspace(w.settings)
+	if err != nil {
+		return err
+	}
+	return atomicTUIFile(w.sessionPath, data)
+}
+
+func (w *workbench) run(slot int) tea.Cmd {
+	p := &w.panes[slot]
+	if p.cancel != nil {
+		p.cancel()
+	}
+	p.generation++
+	generation := p.generation
+	ctx, cancel := context.WithCancel(context.Background())
+	p.cancel = cancel
+	p.status = "Running"
+	s, _ := p.editor.session()
+	input := w.base.input.Value()
+	return func() tea.Msg {
+		defer cancel()
+		binary, err := os.Executable()
+		if err != nil {
+			return paneResult{slot, generation, err.Error()}
+		}
+		cmd := exec.CommandContext(ctx, binary, tuiRunArgs(s.Args)...)
+		cmd.Stdin = strings.NewReader(input)
+		var out, stderr bytes.Buffer
+		cmd.Stdout = &out
+		cmd.Stderr = &stderr
+		err = cmd.Run()
+		result := out.String()
+		if err != nil || stderr.Len() > 0 {
+			result += "\nErrors:\n" + stderr.String()
+			if stderr.Len() == 0 {
+				result += fmt.Sprint(err)
+			}
+		}
+		return paneResult{slot, generation, result}
+	}
+}
+
+func (w *workbench) runAll() tea.Cmd {
+	w.revision++
+	if err := w.save(); err != nil {
+		w.status = err.Error()
+		return nil
+	}
+	var cmds []tea.Cmd
+	for i := 0; i < w.settings.Count; i++ {
+		cmds = append(cmds, w.run(i))
+	}
+	return tea.Batch(cmds...)
+}
+
+func (w *workbench) Init() tea.Cmd {
+	w.base.input.GotoTop()
+	if w.invalid != "" {
+		return tea.Batch(w.mouseCommand(), textarea.Blink)
+	}
+	if !w.settings.Live {
+		return tea.Batch(w.mouseCommand(), textarea.Blink)
+	}
+	return tea.Batch(w.mouseCommand(), textarea.Blink, w.runAll())
+}
+
+func (w *workbench) stop() {
+	for i := range w.panes {
+		if w.panes[i].cancel != nil {
+			w.panes[i].cancel()
+		}
+		w.panes[i].generation++
+	}
+}
+
+func (w *workbench) setFocus(f workFocus) {
+	if f.kind == "input" {
+		w.workspaceFocus = "input"
+	}
+	if f.kind == "output" || f.kind == "format" || f.kind == "pane-config" {
+		w.workspaceFocus = "output"
+	}
+	w.focus = f
+	w.base.input.Blur()
+	if f.kind == "input" {
+		w.base.input.Focus()
+	}
+	if f.kind == "output" || f.kind == "format" || f.kind == "pane-config" {
+		w.active = f.slot
+	}
+}
+
+func (w *workbench) targets() []workFocus {
+	var targets []workFocus
+	if w.sidebar != "" {
+		targets = append(targets, workFocus{kind: "side"})
+	}
+	targets = append(targets, workFocus{kind: "input"})
+	for i := 0; i < w.settings.Count; i++ {
+		for _, k := range []string{"output", "format", "pane-config"} {
+			targets = append(targets, workFocus{k, i})
+		}
+	}
+	return append(targets, workFocus{kind: "config"}, workFocus{kind: "help"})
+}
+
+func (w *workbench) navigate(back bool) {
+	targets := w.targets()
+	idx := 0
+	for i, f := range targets {
+		if f == w.focus {
+			idx = i
+		}
+	}
+	delta := 1
+	if back {
+		delta = -1
+	}
+	w.setFocus(targets[(idx+delta+len(targets))%len(targets)])
+}
+
+func (w *workbench) openSide(kind string) {
+	if w.sidebar == kind && kind != "output" {
+		w.sidebar = ""
+		w.setFocus(workFocus{"output", w.active})
+	} else {
+		w.sidebar = kind
+		w.setFocus(workFocus{kind: "side"})
+	}
+	w.scroll = 0
+	w.sideScrollManual = false
+	w.geometry()
+}
+
+func (w *workbench) applyOutput() tea.Cmd {
+	s, err := w.panes[w.active].editor.session()
+	if err != nil {
+		w.status = err.Error()
+		return nil
+	}
+	o, err := settingsFromSession(s)
+	if err != nil {
+		w.status = err.Error()
+		return nil
+	}
+	changed := !sameOutputConfig(o, w.settings.Outputs[w.active+1])
+	o.Text = w.settings.Outputs[w.active+1].Text
+	w.settings.Outputs[w.active+1] = o
+	if err = w.save(); err != nil {
+		w.status = err.Error()
+		return nil
+	}
+	if changed {
+		return w.run(w.active)
+	}
+	return nil
+}
+
+func (w *workbench) resetOutput() tea.Cmd {
+	w.panes[w.active].view.SetContent("")
+	w.settings.Outputs[w.active+1] = defaultWorkspace().Outputs[1]
+	w.sync()
+	if err := w.save(); err != nil {
+		w.status = err.Error()
+		return nil
+	}
+	return w.run(w.active)
+}
+
+func (w *workbench) choices() []string {
+	switch w.menu {
+	case "count":
+		return []string{"1", "2", "3", "4", "5", "6"}
+	case "layout":
+		return tuiLayouts
+	case "format":
+		return tuiModeNames
+	default:
+		return w.panes[w.active].editor.configMenuChoices()
+	}
+}
+
+func (w *workbench) selectMenu() tea.Cmd {
+	defer func() {
+		w.menu = ""
+		w.panes[w.active].editor.controls.dropdown = false
+	}()
+	switch w.menu {
+	case "count":
+		old := w.settings.Count
+		w.settings.Count = w.choice + 1
+		for i := old + 1; i <= w.settings.Count; i++ {
+			w.panes[i-1].view.SetContent("")
+			w.panes[i-1].status = ""
+			o := w.settings.Outputs[old]
+			o.Text = nil
+			if o.Indent != nil {
+				v := *o.Indent
+				o.Indent = &v
+			}
+			if o.Width != nil {
+				v := *o.Width
+				o.Width = &v
+			}
+			o.Args = append([]string(nil), o.Args...)
+			o.Options = map[string]*bool{}
+			for k, v := range w.settings.Outputs[old].Options {
+				if v != nil {
+					copy := *v
+					o.Options[k] = &copy
+				} else {
+					o.Options[k] = nil
+				}
+			}
+			w.settings.Outputs[i] = o
+		}
+		for i := w.settings.Count + 1; i <= 6; i++ {
+			delete(w.settings.Outputs, i)
+		}
+		for i := w.settings.Count; i < 6; i++ {
+			p := &w.panes[i]
+			if p.cancel != nil {
+				p.cancel()
+			}
+			p.generation++
+		}
+		w.sync()
+		if err := w.save(); err != nil {
+			w.status = err.Error()
+			return nil
+		}
+		var cmds []tea.Cmd
+		for i := old; i < w.settings.Count; i++ {
+			cmds = append(cmds, w.run(i))
+		}
+		return tea.Batch(cmds...)
+	case "layout":
+		w.maximized = false
+		w.settings.Layout = tuiLayoutNames()[w.choice]
+		w.sync()
+		if err := w.save(); err != nil {
+			w.status = err.Error()
+		}
+	case "format":
+		e := w.panes[w.active].editor
+		old := e.controls.selected
+		e.controls.selected = -1
+		e.changeControl(w.choice - e.controls.mode)
+		e.controls.selected = old
+		return w.applyOutput()
+	default:
+		e := w.panes[w.active].editor
+		e.controls.menuChoice = w.choice
+		e.chooseConfigMenu()
+		return w.applyOutput()
+	}
+	return nil
+}
+
+func (w *workbench) activateSide() tea.Cmd {
+	switch w.sidebar {
+	case "global":
+		switch w.globalRow {
+		case 0:
+			w.settings.Live = !w.settings.Live
+			w.sync()
+			if w.settings.Live {
+				return w.runAll()
+			}
+			if err := w.save(); err != nil {
+				w.status = err.Error()
+			}
+		case 1:
+			w.settings.Mouse = !w.settings.Mouse
+			if err := w.save(); err != nil {
+				w.status = err.Error()
+			}
+			return w.mouseCommand()
+		case 2:
+			w.menu = "count"
+			w.choice = w.settings.Count - 1
+		case 3:
+			w.menu = "layout"
+			w.choice, _ = tuiChoice(w.settings.Layout, tuiLayoutNames())
+		case 4:
+			w.stop()
+			version := w.settings.GoYAML
+			w.settings = defaultWorkspace()
+			w.settings.GoYAML = version
+			w.base.input.SetValue(exampleInput)
+			w.sync()
+			return tea.Batch(w.mouseCommand(), w.runAll())
+		}
+	case "output":
+		e := w.panes[w.active].editor
+		if e.controls.selected == len(tuiBooleans)+3 {
+			return w.resetOutput()
+		}
+		e.controlsKey("enter")
+		if e.controls.dropdown {
+			w.menu = "option"
+			w.choice = e.controls.menuChoice
+			return nil
+		}
+		return w.applyOutput()
+	}
+	return nil
+}
+
+func (w *workbench) editConfig() tea.Cmd {
+	w.editing = true
+	for i := 0; i < w.settings.Count; i++ {
+		if w.panes[i].status == "Running" {
+			w.resumeRuns[i] = true
+		}
+	}
+	w.stop()
+	line := 1
+	if data, err := os.ReadFile(w.sessionPath); err == nil && w.sidebar == "output" {
+		for i, text := range strings.Split(string(data), "\n") {
+			if strings.HasPrefix(text, fmt.Sprintf("  %d:", w.active+1)) {
+				line = i + 1
+				break
+			}
+		}
+	}
+	return tea.ExecProcess(exec.Command("vim", fmt.Sprintf("+%d", line), w.sessionPath), func(err error) tea.Msg { return workEditor{config: true, err: err} })
+}
+
+func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
+	switch v := msg.(type) {
+	case tea.WindowSizeMsg:
+		w.width, w.height = v.Width, v.Height
+		w.geometry()
+		return w, nil
+	case paneResult:
+		if v.slot < w.settings.Count && w.panes[v.slot].generation == v.generation {
+			w.panes[v.slot].view.SetContent(v.text)
+			o := w.settings.Outputs[v.slot+1]
+			o.Text = &v.text
+			w.settings.Outputs[v.slot+1] = o
+			if w.invalid == "" && !w.editing {
+				if err := w.save(); err != nil {
+					w.status = err.Error()
+				}
+			}
+			w.panes[v.slot].status = "Ready"
+			ready := true
+			for i := 0; i < w.settings.Count; i++ {
+				if w.panes[i].status != "Ready" {
+					ready = false
+				}
+			}
+			if ready {
+				w.status = "Ready"
+			}
+		}
+		return w, nil
+	case workCopy:
+		if v.generation == w.copyGeneration && w.modal != "" {
+			w.title = strings.ReplaceAll(w.title, "Copying command...", "Cmd copied to clipboard.")
+			if v.err != nil {
+				w.title = "Clipboard copy failed"
+				w.status = v.err.Error()
+			}
+		}
+		return w, nil
+	case workEditor:
+		// Bubble Tea v1.3.4 disables mouse reporting for ExecProcess but
+		// does not restore it. Cover every editor completion path.
+		defer func() { command = tea.Batch(w.mouseCommand(), command) }()
+		if v.discardPath != "" {
+			os.Remove(v.discardPath)
+			if v.err != nil {
+				w.status = v.err.Error()
+			}
+			return w, nil
+		}
+		if v.config {
+			w.editing = false
+			if v.err != nil {
+				w.invalid = v.err.Error()
+				return w, nil
+			}
+			data, err := os.ReadFile(w.sessionPath)
+			var next workspaceSettings
+			if err == nil {
+				next, err = decodeWorkspace(data)
+			}
+			if err != nil {
+				w.invalid = err.Error()
+				return w, nil
+			}
+			before := w.settings
+			w.settings = next
+			w.base.input.SetValue(next.Input)
+			w.invalid = ""
+			w.sync()
+			if err = w.save(); err != nil {
+				w.settings = before
+				w.base.input.SetValue(before.Input)
+				w.sync()
+				w.invalid = err.Error()
+				return w, nil
+			}
+			var cmds []tea.Cmd
+			for i := 0; i < w.settings.Count; i++ {
+				if text := next.Outputs[i+1].Text; text != nil {
+					w.panes[i].view.SetContent(*text)
+				} else {
+					w.panes[i].view.SetContent("")
+				}
+				if w.resumeRuns[i] || before.Input != next.Input && next.Live || i >= before.Count || !sameOutputConfig(before.Outputs[i+1], next.Outputs[i+1]) || !before.Live && next.Live {
+					cmds = append(cmds, w.run(i))
+					w.resumeRuns[i] = false
+				}
+			}
+			for i := w.settings.Count; i < 6; i++ {
+				if w.panes[i].cancel != nil {
+					w.panes[i].cancel()
+				}
+				w.panes[i].generation++
+			}
+			return w, tea.Batch(cmds...)
+		}
+		defer os.Remove(w.editorPath)
+		if v.err != nil {
+			w.status = v.err.Error()
+			return w, nil
+		}
+		data, err := os.ReadFile(w.editorPath)
+		os.Remove(w.editorPath)
+		if err != nil {
+			w.status = err.Error()
+			return w, nil
+		}
+		if string(data) == w.base.input.Value() {
+			return w, nil
+		}
+		w.base.input.SetValue(string(data))
+		return w, w.inputChanged()
+	case workTick:
+		if int(v) == w.revision && w.invalid == "" && !w.editing {
+			if w.settings.Live {
+				return w, w.runAll()
+			}
+			if err := w.save(); err != nil {
+				w.status = err.Error()
+			}
+		}
+		return w, nil
+	case tea.MouseMsg:
+		if !w.settings.Mouse {
+			return w, nil
+		}
+		w.quitPending = false
+		return w, w.mouse(v)
+	case tea.KeyMsg:
+		key := v.String()
+		if w.invalid != "" {
+			switch key {
+			case "tab", "shift+tab", "left", "right":
+				w.discard = !w.discard
+			case "r", tuiEditKey:
+				return w, w.editConfig()
+			case "d":
+				return w, w.discardEdit()
+			case "enter", " ":
+				if !w.discard {
+					return w, w.editConfig()
+				}
+				return w, w.discardEdit()
+			}
+			return w, nil
+		}
+		if key == "ctrl+c" && !w.quitPending {
+			w.quitPending = true
+			return w, nil
+		}
+		w.quitPending = false
+		if key == tuiQuitKey || key == "ctrl+c" {
+			if err := w.save(); err != nil {
+				w.status = err.Error()
+				return w, nil
+			}
+			w.stop()
+			return w, tea.Quit
+		}
+		if w.modal != "" {
+			if key == "esc" {
+				w.modal = ""
+				w.copyGeneration++
+			}
+			return w, nil
+		}
+		if w.menu != "" {
+			switch key {
+			case "esc":
+				w.menu = ""
+				w.panes[w.active].editor.controls.dropdown = false
+			case "up", "left":
+				w.choice = (w.choice + len(w.choices()) - 1) % len(w.choices())
+			case "down", "right":
+				w.choice = (w.choice + 1) % len(w.choices())
+			case "enter", " ":
+				return w, w.selectMenu()
+			}
+			return w, nil
+		}
+		switch key {
+		case "pgup", "pgdown":
+			direction := 1
+			if key == "pgup" {
+				direction = -1
+			}
+			switch w.focus.kind {
+			case "input":
+				w.base.input.Scroll(direction * maxTUI(1, w.inputRect.h-4))
+			case "side":
+				w.scroll += direction * maxTUI(1, w.sideRect.h-4)
+				w.sideScrollManual = true
+			case "output", "format", "pane-config":
+				p := &w.panes[w.active]
+				p.view.SetYOffset(p.view.YOffset + direction*maxTUI(1, p.view.Height-1))
+			}
+			return w, nil
+		case "tab", "shift+tab":
+			w.navigate(key == "shift+tab")
+			return w, nil
+		case tuiConfigKey:
+			w.openSide("global")
+			return w, nil
+		case tuiHelpKey:
+			w.openSide("help")
+			return w, nil
+		case "esc":
+			if w.maximized {
+				w.maximized = false
+				w.geometry()
+				return w, nil
+			}
+			if w.sidebar != "" {
+				w.sidebar = ""
+				w.setFocus(workFocus{"output", w.active})
+				w.geometry()
+			}
+			return w, nil
+		case tuiMaximizeKey:
+			w.toggleMaximize()
+			return w, nil
+		case tuiLayoutKey:
+			w.maximized = false
+			i, _ := tuiChoice(w.settings.Layout, tuiLayoutNames())
+			w.settings.Layout = tuiLayoutNames()[(i+1)%len(tuiLayouts)]
+			w.sync()
+			if err := w.save(); err != nil {
+				w.status = err.Error()
+			}
+			return w, nil
+		case tuiRunKey:
+			return w, w.runAll()
+		case tuiClearKey:
+			w.base.input.SetValue("")
+			w.setFocus(workFocus{kind: "input"})
+			return w, w.inputChanged()
+		case tuiCommandKey:
+			if err := w.save(); err != nil {
+				w.status = err.Error()
+				return w, nil
+			}
+			binary, err := os.Executable()
+			if err != nil {
+				w.status = err.Error()
+				return w, nil
+			}
+			cwd, err := os.Getwd()
+			if err != nil {
+				w.status = err.Error()
+				return w, nil
+			}
+			s, _ := w.panes[w.active].editor.session()
+			command, err := tuiCLICommand(binary, cwd, tuiRunArgs(s.Args), w.base.input.Value())
+			if err != nil {
+				w.status = err.Error()
+				return w, nil
+			}
+			w.modal = command
+			w.title = fmt.Sprintf("Run OUTPUT-%d as CLI. Copying command...", w.active+1)
+			w.copyGeneration++
+			generation := w.copyGeneration
+			return w, func() tea.Msg { return workCopy{generation, clipboard.WriteAll(command)} }
+		case tuiEditKey:
+			if err := w.save(); err != nil {
+				w.status = err.Error()
+				return w, nil
+			}
+			if w.focus.kind == "side" && w.sidebar == "help" {
+				return w, w.editSnapshot("go-yaml-help-*.txt", strings.Join(w.sideRows(), "\n")+"\n")
+			}
+			if w.focus.kind == "side" && w.sidebar != "help" {
+				return w, w.editConfig()
+			}
+			if w.focus.kind == "output" || w.focus.kind == "format" || w.focus.kind == "pane-config" {
+				return w, w.editOutput()
+			}
+			if w.focus.kind == "input" {
+				f, err := os.CreateTemp("", "go-yaml-input-*.yaml")
+				if err != nil {
+					w.status = err.Error()
+					return w, nil
+				}
+				w.editorPath = f.Name()
+				_, err = f.WriteString(w.base.input.Value())
+				f.Close()
+				if err != nil {
+					w.status = err.Error()
+					return w, nil
+				}
+				return w, externalPaneEditor(w.editorPath, func(err error) tea.Msg { return workEditor{err: err} })
+			}
+			return w, nil
+		}
+		if w.focus.kind == "side" {
+			if key == "up" || key == "down" {
+				w.sideScrollManual = false
+				delta := 1
+				if key == "up" {
+					delta = -1
+				}
+				switch w.sidebar {
+				case "global":
+					w.globalRow = (w.globalRow + delta + 5) % 5
+				case "help":
+					w.scroll += delta
+				case "output":
+					e := w.panes[w.active].editor
+					e.controls.selected = (e.controls.selected + delta + len(tuiBooleans) + 4) % (len(tuiBooleans) + 4)
+				}
+				return w, nil
+			}
+			if key == "enter" || key == " " {
+				return w, w.activateSide()
+			}
+			return w, nil
+		}
+		if key == "enter" || key == " " {
+			switch w.focus.kind {
+			case "config":
+				w.openSide("global")
+				return w, nil
+			case "help":
+				w.openSide("help")
+				return w, nil
+			case "pane-config":
+				w.openSide("output")
+				return w, nil
+			case "format":
+				w.menu = "format"
+				w.choice = w.panes[w.active].editor.controls.mode
+				return w, nil
+			}
+		}
+	}
+	if w.focus.kind == "input" {
+		before := w.base.input.Value()
+		var cmd tea.Cmd
+		w.base.input, cmd = w.base.input.Update(msg)
+		if before != w.base.input.Value() {
+			return w, tea.Batch(cmd, w.inputChanged())
+		}
+		return w, cmd
+	}
+	if w.focus.kind == "output" {
+		p := &w.panes[w.active]
+		p.view, _ = p.view.Update(msg)
+	}
+	return w, nil
+}
+
+func (w *workbench) inputChanged() tea.Cmd {
+	w.stop()
+	w.revision++
+	w.status = "Edited; output stale"
+	for i := 0; i < w.settings.Count; i++ {
+		w.panes[i].status = "Stale"
+	}
+	revision := w.revision
+	return tea.Tick(300*time.Millisecond, func(time.Time) tea.Msg { return workTick(revision) })
+}
+
+func (w *workbench) discardEdit() tea.Cmd {
+	w.invalid = ""
+	if err := w.save(); err != nil {
+		w.invalid = err.Error()
+		return nil
+	}
+	w.invalid = ""
+	w.discard = false
+	return w.runAll()
+}
+
+func sameOutputConfig(a, b outputSettings) bool {
+	a.Text = nil
+	b.Text = nil
+	return reflect.DeepEqual(a, b)
+}
+
+func (w *workbench) mouseCommand() tea.Cmd {
+	if w.settings.Mouse {
+		return tea.EnableMouseCellMotion
+	}
+	return tea.DisableMouse
+}
+
+func externalPaneEditor(path string, done func(error) tea.Msg) tea.Cmd {
+	editor := os.Getenv("VISUAL")
+	if editor == "" {
+		editor = os.Getenv("EDITOR")
+	}
+	if editor == "" {
+		editor = "vi"
+	}
+	return tea.ExecProcess(exec.Command("sh", "-c", editor+" \"$1\"", "editor", path), done)
+}
+
+func (w *workbench) editOutput() tea.Cmd {
+	var text string
+	if output := w.settings.Outputs[w.active+1].Text; output != nil {
+		text = *output
+	}
+	return w.editSnapshot("go-yaml-output-*.yaml", text)
+}
+
+func (w *workbench) editSnapshot(pattern, text string) tea.Cmd {
+	f, err := os.CreateTemp("", pattern)
+	if err != nil {
+		w.status = err.Error()
+		return nil
+	}
+	path := f.Name()
+	_, err = f.WriteString(text)
+	closeErr := f.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		os.Remove(path)
+		w.status = err.Error()
+		return nil
+	}
+	w.editorPath = path
+	return externalPaneEditor(path, func(err error) tea.Msg { return workEditor{err: err, discardPath: path} })
+}
+
+func (w *workbench) toggleMaximize() {
+	w.maximized = !w.maximized
+	w.geometry()
+}

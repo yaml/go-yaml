@@ -26,8 +26,8 @@ import (
 	"go.yaml.in/yaml/v4/plugin/tabindent"
 )
 
-// version is the current version of the go-yaml CLI tool.
-const version = "4.0.0.1"
+// version matches the library release tag and is updated with each release.
+const version = "4.0.0"
 
 // defaultConfig is populated only in a configured CLI build.
 var defaultConfig string
@@ -394,6 +394,7 @@ func buildOptions(configFile string, optionFlags []string, pluginSpecs ...string
 // main reads YAML from stdin, parses it, and outputs the node structure
 func main() {
 	useTUI := flag.Bool("tui", false, "Open interactive workbench")
+	sessionFile := flag.String("session", "", "Open and save a named TUI session")
 
 	// Initialize option registry
 	initOptionRegistry()
@@ -432,9 +433,9 @@ func main() {
 	// Config file flag
 	configFile := flag.String("C", "", "Load options from YAML config file (replaces embedded defaults)")
 
-	var pluginSpecs stringSlice
+	var pluginSpecs pluginFlags
 	flag.Var(&pluginSpecs, "plugin",
-		"Select plugins with API[=NAME][@VERSION] syntax")
+		"Select plugins with API[=NAME][@VERSION] syntax; omit value to list")
 
 	// Option flags (-o/--option)
 	var optionFlags stringSlice
@@ -487,15 +488,25 @@ func main() {
 		flag.PrintDefaults()
 	}
 
+	if barePluginFlag(os.Args[1:], flag.CommandLine) {
+		printAvailablePlugins()
+		return
+	}
 	flag.Parse()
-	if *showHelp && *useTUI {
+	if *showHelp && (*useTUI || *sessionFile != "") {
 		printHelp()
 		return
 	}
-	if *useTUI || len(os.Args) == 1 {
+	if *useTUI || *sessionFile != "" || len(os.Args) == 1 {
 		var args []string
 		flag.Visit(func(f *flag.Flag) {
-			if f.Name == "tui" || f.Name == "help" || f.Name == "h" {
+			if f.Name == "session" || f.Name == "tui" || f.Name == "help" || f.Name == "h" {
+				return
+			}
+			if f.Name == "plugin" {
+				for _, value := range pluginSpecs {
+					args = append(args, "--plugin", value)
+				}
 				return
 			}
 			if values, ok := f.Value.(*stringSlice); ok {
@@ -512,7 +523,7 @@ func main() {
 			args = append(args, "--")
 			args = append(args, flag.Args()...)
 		}
-		if err := tui.Start(args); err != nil {
+		if err := tui.Start(args, tui.StartOptions{Session: *sessionFile, Version: version}); err != nil {
 			log.Fatal(err)
 		}
 		return
@@ -897,6 +908,7 @@ Configuration:
 
 Other Options:
   --tui           Open interactive workbench (also the default with no args)
+  --session FILE  Open and save a named TUI session
   -h, --help       Show this help information
 
 `, version)
