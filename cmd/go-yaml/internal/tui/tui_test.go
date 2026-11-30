@@ -457,7 +457,7 @@ func TestTUIConfigPanelLayout(t *testing.T) {
 	if !strings.HasPrefix(view, "  Options:\n› [Version defaults: none ▾]\n  [ ] compact-seq-indent\n") {
 		t.Fatal(view)
 	}
-	if !strings.Contains(view, "\n\n  [+] Live run\n\n  [Layout: Columns ▾]\n\n  [Reset Options]") {
+	if !strings.Contains(view, "\n\n  [+] Live run\n\n  [Layout: Columns ▾]\n\n  [Full Reset]") {
 		t.Fatal(view)
 	}
 	if !strings.HasSuffix(view, "[+] true  [-] false [ ] default\nEnter/Space: change\nCtrl-E: Edit options in Vim\nEsc: Close options panel") {
@@ -653,7 +653,7 @@ func TestTUIResetConfig(t *testing.T) {
 		if err != nil || !reflect.DeepEqual(s, restored) {
 			t.Fatal("reset not persisted")
 		}
-		if !strings.Contains(m.controlView(), "› [Reset Options]") {
+		if !strings.Contains(m.controlView(), "› [Full Reset]") {
 			t.Fatal("reset focus missing")
 		}
 	}
@@ -1212,7 +1212,7 @@ func TestConfigSelectionScroll(t *testing.T) {
 	m.controls.selected = tuiResetIndex()
 	m.resize()
 	view := m.panelsView()
-	if !strings.Contains(view, "Reset Options") || m.controls.scroll == 0 {
+	if !strings.Contains(view, "Full Reset") || m.controls.scroll == 0 {
 		t.Fatal("selected control clipped")
 	}
 	m.controls.selected = 0

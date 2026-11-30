@@ -184,7 +184,7 @@ func (m *tuiModel) controlView() string {
 	rows = append([]string{"  Options:"}, rows[:len(tuiBooleans)+3]...)
 	rows = append(rows, "")
 	rows = append(rows, footer[0], "", footer[1])
-	resetLabel := lipgloss.NewStyle().Foreground(lipgloss.Color("75")).Render("[Reset Options]")
+	resetLabel := lipgloss.NewStyle().Foreground(lipgloss.Color("75")).Render("[Full Reset]")
 	reset := "  " + resetLabel
 	if m.controls.selected == tuiResetIndex() {
 		reset = "› " + resetLabel

@@ -1212,3 +1212,43 @@ func TestSuspendFromCommandPopup(t *testing.T) {
 		t.Fatal("resume changed input or reopened command popup")
 	}
 }
+
+func TestWrappedOutputScrollsToEnd(t *testing.T) {
+	w := testWorkbench(t)
+	w.width, w.height = 90, 20
+	w.geometry()
+	p := &w.panes[0]
+	raw := strings.Repeat("event: "+strings.Repeat("long value ", 12)+"\n", 30) + "STREAM-END"
+	p.setContent(raw)
+	if p.view.TotalLineCount() <= 31 {
+		t.Fatal("wrapped rows not counted for scrolling")
+	}
+	p.view.GotoBottom()
+	if !strings.Contains(p.view.View(), "STREAM-END") {
+		t.Fatal("last event inaccessible")
+	}
+	w.width = 150
+	w.geometry()
+	p.view.GotoBottom()
+	if !strings.Contains(p.view.View(), "STREAM-END") || p.rawOutput != raw {
+		t.Fatal("resize lost final event or changed raw output")
+	}
+}
+
+func TestDefaultInputKeepsSessionOptions(t *testing.T) {
+	w := testWorkbench(t)
+	w.settings.Layout = "rows"
+	w.settings.Live = false
+	o := w.settings.Outputs[1]
+	o.Format = "events"
+	w.settings.Outputs[1] = o
+	if err := w.save(); err != nil {
+		t.Fatal(err)
+	}
+	reset := newWorkbench(w.base, StartOptions{DefaultInput: true})
+	if reset.base.input.Value() != exampleInput ||
+		reset.settings.Outputs[1].Format != "events" ||
+		reset.settings.Layout != "rows" || reset.settings.Live {
+		t.Fatal("default input changed saved options")
+	}
+}

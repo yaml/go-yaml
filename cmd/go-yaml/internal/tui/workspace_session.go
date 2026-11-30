@@ -16,29 +16,34 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-const exampleInput = `# Explore YAML with go-yaml
-tool: go-yaml
+const exampleInput = `# Welcome to the go-yaml CLI TUI!
+
+name: go-yaml
 description: >
   Edit this input and compare independently configured outputs.
   Use Options to select one to six output panes.
+
 shortcuts:
-  run: Ctrl-R
-  command: Ctrl-S
-  layout: Ctrl-N
   help: Ctrl-H
+  layout: Ctrl-N
+  options: Ctrl-O
+  edit: Ctrl-E
+  command: Ctrl-S
+
 features: [YAML, JSON, tokens, events, nodes]
 enabled: true
-count: 6
-ratio: 1.5
 empty:
 quoted: "A quoted string"
 literal: |
   YAML preserves these lines.
   Try different output formats.
+
 defaults: &defaults
   language: YAML
   greeting: 'Hello, 世界'
 reference: *defaults
+
+# See: https://github.com/yaml/go-yaml/blob/main/cmd/go-yaml/internal/tui/README.md
 `
 
 type outputSettings struct {

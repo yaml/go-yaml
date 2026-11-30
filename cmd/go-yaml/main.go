@@ -493,17 +493,23 @@ func main() {
 		printAvailablePlugins()
 		return
 	}
-	flag.Parse()
+	flag.CommandLine.Parse(optionalSessionArgs(os.Args[1:], flag.CommandLine))
+	sessionSet := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "session" {
+			sessionSet = true
+		}
+	})
 	if *showVersion {
 		fmt.Println(versionText())
 		return
 	}
 
-	if *showHelp && (*useTUI || *sessionFile != "") {
+	if *showHelp && (*useTUI || sessionSet) {
 		printHelp()
 		return
 	}
-	if *useTUI || *sessionFile != "" || len(os.Args) == 1 {
+	if *useTUI || sessionSet || len(os.Args) == 1 {
 		if len(outputFormats) > 6 {
 			log.Fatal("TUI accepts at most six output format flags")
 		}
@@ -537,7 +543,7 @@ func main() {
 		}
 		_, version := currentVersions()
 		if err := tui.Start(args, tui.StartOptions{
-			Session: *sessionFile, Version: version, UseHomeTemplate: *useTUI, OutputFormats: outputFormats,
+			Session: *sessionFile, DefaultInput: sessionSet && *sessionFile == "", Version: version, UseHomeTemplate: *useTUI, OutputFormats: outputFormats,
 		}); err != nil {
 			log.Fatal(err)
 		}
@@ -945,7 +951,7 @@ Configuration:
 Other Options:
   --version       Show CLI and library versions
   --tui           Open interactive workbench (also the default with no args)
-  --session FILE  Open and save a named TUI session
+  --session [FILE] Open a named session; omit FILE for default input
   --tui -Y -J     Open TUI with up to six ordered output format flags
   -h, --help       Show this help information
 

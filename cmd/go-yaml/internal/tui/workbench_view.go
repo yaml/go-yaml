@@ -156,8 +156,12 @@ func (w *workbench) resizePaneViews() {
 	w.base.input.SetHeight(maxTUI(1, w.inputRect.h-3))
 	for i := range w.panes {
 		p := &w.panes[i]
+		widthChanged := p.view.Width != maxTUI(1, p.rect.w-3)
 		p.view.Width = maxTUI(1, p.rect.w-3)
 		p.view.Height = maxTUI(1, p.rect.h-3)
+		if widthChanged && p.rawOutput != "" {
+			p.setContent(p.rawOutput)
+		}
 	}
 }
 
@@ -183,7 +187,7 @@ func (w *workbench) sideRows() []string {
 		if w.settings.Mouse {
 			mouse = "[+]"
 		}
-		rows := []string{live + " Live run", mouse + " Mouse support", fmt.Sprintf("[Output panes: %d ▾]", w.settings.Count), "[Layout: " + tuiLayouts[layout] + " ▾]", "[Reset Options]"}
+		rows := []string{live + " Live run", mouse + " Mouse support", fmt.Sprintf("[Output panes: %d ▾]", w.settings.Count), "[Layout: " + tuiLayouts[layout] + " ▾]", "[Full Reset]"}
 		for i := range rows {
 			prefix := "  "
 			if i == w.globalRow {
@@ -480,4 +484,11 @@ func paneScrollbar(body string, width, height, offset, total int) string {
 		rows[i] = line + lipgloss.NewStyle().Foreground(lipgloss.Color(color)).Render(marker)
 	}
 	return strings.Join(rows, "\n")
+}
+
+// setContent wraps before pagination so scroll limits count displayed rows.
+// Keep the original bytes separate for resizing, saving, and external editing.
+func (p *outputRuntime) setContent(text string) {
+	p.rawOutput = text
+	p.view.SetContent(ansi.Hardwrap(text, maxTUI(1, p.view.Width), true))
 }

@@ -37,6 +37,7 @@ type (
 	outputRuntime struct {
 		editor     *tuiModel
 		view       viewport.Model
+		rawOutput  string
 		rect       tuiRect
 		generation int
 		cancel     context.CancelFunc
@@ -135,6 +136,13 @@ func newWorkbench(base *tuiModel, options ...StartOptions) *workbench {
 		}
 	}
 
+	if opt.DefaultInput {
+		base.input.SetValue(exampleInput)
+		for slot, output := range w.settings.Outputs {
+			output.Text = nil
+			w.settings.Outputs[slot] = output
+		}
+	}
 	for i := range w.panes {
 		e := &tuiModel{input: textarea.New(), config: textarea.New(), output: viewport.New(1, 1), focus: 2}
 		e.config.CharLimit = 0
@@ -145,7 +153,7 @@ func newWorkbench(base *tuiModel, options ...StartOptions) *workbench {
 	w.sync()
 	for i := 0; i < w.settings.Count; i++ {
 		if text := w.settings.Outputs[i+1].Text; text != nil {
-			w.panes[i].view.SetContent(*text)
+			w.panes[i].setContent(*text)
 		}
 	}
 	return w
@@ -339,7 +347,7 @@ func (w *workbench) applyOutput() tea.Cmd {
 }
 
 func (w *workbench) resetOutput() tea.Cmd {
-	w.panes[w.active].view.SetContent("")
+	w.panes[w.active].setContent("")
 	w.settings.Outputs[w.active+1] = defaultOutput()
 	w.sync()
 	if err := w.save(); err != nil {
@@ -372,7 +380,7 @@ func (w *workbench) selectMenu() tea.Cmd {
 		old := w.settings.Count
 		w.settings.Count = w.choice + 1
 		for i := old + 1; i <= w.settings.Count; i++ {
-			w.panes[i-1].view.SetContent("")
+			w.panes[i-1].setContent("")
 			w.panes[i-1].status = ""
 			o := w.settings.Outputs[old]
 			o.Text = nil
@@ -519,7 +527,7 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 		return w, nil
 	case paneResult:
 		if v.slot < w.settings.Count && w.panes[v.slot].generation == v.generation {
-			w.panes[v.slot].view.SetContent(v.text)
+			w.panes[v.slot].setContent(v.text)
 			o := w.settings.Outputs[v.slot+1]
 			o.Text = &v.text
 			w.settings.Outputs[v.slot+1] = o
@@ -590,9 +598,9 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 			var cmds []tea.Cmd
 			for i := 0; i < w.settings.Count; i++ {
 				if text := next.Outputs[i+1].Text; text != nil {
-					w.panes[i].view.SetContent(*text)
+					w.panes[i].setContent(*text)
 				} else {
-					w.panes[i].view.SetContent("")
+					w.panes[i].setContent("")
 				}
 				if w.resumeRuns[i] || before.Input != next.Input && next.Live || i >= before.Count || !sameOutputConfig(before.Outputs[i+1], next.Outputs[i+1]) || !before.Live && next.Live {
 					cmds = append(cmds, w.run(i))

@@ -3,7 +3,10 @@
 
 package main
 
-import "flag"
+import (
+	"flag"
+	"strings"
+)
 
 var tuiOutputFormats = map[string]string{
 	"y": "yaml", "yaml": "yaml",
@@ -50,4 +53,33 @@ func trackOutputFlags(flags *flag.FlagSet, outputs *[]string) {
 			f.Value = tuiOutputFlag{f.Value, format, outputs}
 		}
 	}
+}
+
+// optionalSessionArgs supplies an empty value only for a bare session flag.
+// Respect flag values and positional boundaries so filenames stay untouched.
+func optionalSessionArgs(args []string, flags *flag.FlagSet) []string {
+	result := append([]string(nil), args...)
+	for i := 0; i < len(result); i++ {
+		arg := result[i]
+		if arg == "--" || arg == "-" || !strings.HasPrefix(arg, "-") {
+			break
+		}
+		name := strings.TrimLeft(arg, "-")
+		if strings.Contains(name, "=") {
+			continue
+		}
+		f := flags.Lookup(name)
+		if f == nil {
+			break
+		}
+		if name == "session" && (i+1 == len(result) || strings.HasPrefix(result[i+1], "-")) {
+			result[i] = arg + "="
+			continue
+		}
+		if b, ok := f.Value.(interface{ IsBoolFlag() bool }); ok && b.IsBoolFlag() {
+			continue
+		}
+		i++
+	}
+	return result
 }

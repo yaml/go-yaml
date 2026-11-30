@@ -397,7 +397,7 @@ func TestTUIFlagParsing(t *testing.T) {
 
 func TestNamedSessionFlag(t *testing.T) {
 	out, err := exec.Command(testBinary, "--session=custom.yaml", "--help").CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "--session FILE") {
+	if err != nil || !strings.Contains(string(out), "--session [FILE]") {
 		t.Fatalf("session help: %v %s", err, out)
 	}
 	cmd := exec.Command(testBinary, "--session=missing.yaml")

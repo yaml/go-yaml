@@ -484,6 +484,7 @@ func (m *tuiModel) View() (view string) {
 // StartOptions selects the session file and records the running CLI version.
 type StartOptions struct {
 	Session         string
+	DefaultInput    bool
 	Version         string
 	UseHomeTemplate bool
 	OutputFormats   []string
@@ -521,7 +522,7 @@ func Start(args []string, options ...StartOptions) error {
 		data, _ = encodeTUISession(s)
 		m.config.SetValue(string(data))
 	}
-	if operand != "" && operand != "-" {
+	if !opt.DefaultInput && operand != "" && operand != "-" {
 		data, err := os.ReadFile(operand)
 		if err != nil {
 			return err
@@ -533,7 +534,7 @@ func Start(args []string, options ...StartOptions) error {
 	if err != nil {
 		return err
 	}
-	if stat.Mode()&os.ModeCharDevice == 0 && (operand == "" || operand == "-") {
+	if !opt.DefaultInput && stat.Mode()&os.ModeCharDevice == 0 && (operand == "" || operand == "-") {
 		data, err := io.ReadAll(os.Stdin)
 		if err != nil {
 			return err
@@ -553,7 +554,7 @@ func Start(args []string, options ...StartOptions) error {
 	if work.loadError != nil {
 		return work.loadError
 	}
-	if externalInput {
+	if externalInput && !opt.DefaultInput {
 		m.input.SetValue(initialInput)
 	}
 	if len(args) > 0 && work.invalid == "" {

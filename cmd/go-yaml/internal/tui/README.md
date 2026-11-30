@@ -22,6 +22,11 @@ printf 'a: b\n' | ./go-yaml --tui
 ./go-yaml --session=my-session.yaml
 ```
 
+Bare `--session` restores the built-in example input while retaining saved
+formats and options; `--session FILE` opens a named session.
+An explicit empty value (`--session=`) also restores the example input.
+This input reset takes precedence over piped input or an input operand.
+
 A controlling terminal is required.
 An input filename or piped input overrides the session's input.
 Output format flags select one to six panes in command-line order, including
@@ -70,7 +75,7 @@ The last active output remains the command target while Input or Help has focus.
 ## Output panes and layouts
 
 Global Options controls Live run, Mouse support, the number of outputs (one to six), layout,
-and Reset Options.
+and Full Reset.
 Each output has its own format, options, scroll position, and processing result.
 New panes copy the highest-numbered existing configuration, then run against
 the current input without copying its cached output.
@@ -120,7 +125,7 @@ Advanced CLI arguments can be stored in a pane's `args` sequence.
 They must not include an input filename or TUI/session launch flags.
 
 Reset Output restores defaults for that output and reruns it.
-Reset Options restores the two default outputs, live processing, Grid layout,
+Full Reset restores the two default outputs, live processing, Grid layout,
 and the built-in example input.
 It does not reread personal defaults.
 
