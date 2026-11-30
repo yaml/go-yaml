@@ -440,3 +440,80 @@ func TestPluginListing(t *testing.T) {
 		t.Fatal("config filename triggered listing")
 	}
 }
+
+func TestTUIOutputFlags(t *testing.T) {
+	for _, args := range [][]string{
+		{"--tui", "-Y", "-e", "-j"},
+		{"--tui", "-y", "-y", "-y", "-y", "-y", "-y"},
+	} {
+		args = append(args, "--session=missing.yaml")
+		cmd := exec.Command(testBinary, args...)
+		cmd.Dir = t.TempDir()
+		out, err := cmd.CombinedOutput()
+		if err == nil || !strings.Contains(string(out), "missing.yaml") {
+			t.Fatalf("%v: %v %s", args, err, out)
+		}
+	}
+	out, err := exec.Command(testBinary, "--tui", "-y", "-y", "-y", "-y", "-y", "-y", "-y").CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "at most six") {
+		t.Fatalf("too many outputs accepted: %v %s", err, out)
+	}
+	for count := 1; count <= 6; count++ {
+		out, err = exec.Command(testBinary, fmt.Sprintf("-%d", count)).CombinedOutput()
+		if err == nil || !strings.Contains(string(out), "flag provided but not defined") {
+			t.Fatalf("removed count flag accepted: %v %s", err, out)
+		}
+	}
+}
+
+func TestOrderedCLIOutputs(t *testing.T) {
+	for _, formats := range [][]string{
+		{"-Y", "-J", "-E"},
+		{"-j", "-y", "-j"},
+		{"-N", "-T", "-n", "-e"},
+	} {
+		input := "foo: bar\n"
+		var outputs []string
+		for _, format := range formats {
+			cmd := exec.Command(testBinary, format)
+			cmd.Stdin = strings.NewReader(input)
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("%s: %v %s", format, err, out)
+			}
+			outputs = append(outputs, string(out))
+		}
+		cmd := exec.Command(testBinary, formats...)
+		cmd.Stdin = strings.NewReader(input)
+		out, err := cmd.CombinedOutput()
+		if err != nil || string(out) != strings.Join(outputs, "\n") {
+			t.Fatalf("%v: %v\ngot: %s\nwant: %s",
+				formats, err, out, strings.Join(outputs, "\n"))
+		}
+	}
+}
+
+func TestOrderedStructuredOutputs(t *testing.T) {
+	source := exec.Command(testBinary, "-E")
+	source.Stdin = strings.NewReader("foo: bar\n")
+	input, err := source.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var outputs []string
+	for _, format := range []string{"-Y", "-N", "-E"} {
+		cmd := exec.Command(testBinary, "--from=events", format)
+		cmd.Stdin = bytes.NewReader(input)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: %v %s", format, err, out)
+		}
+		outputs = append(outputs, string(out))
+	}
+	cmd := exec.Command(testBinary, "--from=events", "-Y", "-N", "-E")
+	cmd.Stdin = bytes.NewReader(input)
+	out, err := cmd.CombinedOutput()
+	if err != nil || string(out) != strings.Join(outputs, "\n") {
+		t.Fatalf("structured outputs: %v %s", err, out)
+	}
+}

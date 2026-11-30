@@ -477,14 +477,16 @@ func (m *tuiModel) View() (view string) {
 		return m.toolbar() + "\n" + m.outputMenuView()
 	}
 	status := lipgloss.NewStyle().Foreground(lipgloss.Color("226")).Render(m.status)
-	hint := lipgloss.NewStyle().Foreground(lipgloss.Color("245")).Render("Use Mouse or Tab key to navigate.")
+	hint := lipgloss.NewStyle().Foreground(lipgloss.Color("245")).Render("Use Mouse or Tab key to navigate. Ctrl-H for Help.")
 	return m.toolbar() + "\n" + m.panelsView() + "\n" + status + "\n" + hint
 }
 
 // StartOptions selects the session file and records the running CLI version.
 type StartOptions struct {
-	Session string
-	Version string
+	Session         string
+	Version         string
+	UseHomeTemplate bool
+	OutputFormats   []string
 }
 
 // Start opens the terminal interface with the supplied CLI arguments.
@@ -512,14 +514,8 @@ func Start(args []string, options ...StartOptions) error {
 	m.input.SetValue(exampleInput)
 	layout, _ := tuiChoice(defaultWorkspace().Layout, tuiLayoutNames())
 	s := tuiSession{Version: 1, Args: []string{"-y"}, Live: true, Layout: layout}
-	if data, err := os.ReadFile(".go-yaml/input.yaml"); err == nil {
-		m.input.SetValue(string(data))
-	}
 	data, _ := encodeTUISession(s)
 	m.config.SetValue(string(data))
-	if data, err := os.ReadFile(".go-yaml/session.yaml"); err == nil {
-		m.config.SetValue(string(data))
-	}
 	if len(args) > 0 {
 		s.Args = args
 		data, _ = encodeTUISession(s)
@@ -550,7 +546,7 @@ func Start(args []string, options ...StartOptions) error {
 	m.syncControls()
 	m.input.Focus()
 	initialInput := m.input.Value()
-	work := newWorkbench(m, opt.Session)
+	work := newWorkbench(m, opt)
 	if opt.Version != "" {
 		work.settings.GoYAML = "v" + strings.TrimPrefix(opt.Version, "v")
 	}
@@ -561,11 +557,20 @@ func Start(args []string, options ...StartOptions) error {
 		m.input.SetValue(initialInput)
 	}
 	if len(args) > 0 && work.invalid == "" {
-		configured, err := settingsFromSession(s)
-		if err != nil {
-			return err
+		count := len(opt.OutputFormats)
+		if count == 0 {
+			count = 1
 		}
-		work.settings.Outputs[1] = configured
+		for i := 0; i < count; i++ {
+			configured, err := settingsFromSession(s)
+			if err != nil {
+				return err
+			}
+			if len(opt.OutputFormats) > 0 {
+				configured.Format = opt.OutputFormats[i]
+			}
+			work.settings.Outputs[i+1] = configured
+		}
 		work.sync()
 	}
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)

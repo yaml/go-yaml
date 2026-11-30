@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/atotto/clipboard"
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"go.yaml.in/yaml/v4/cmd/go-yaml/internal/textarea"
@@ -82,16 +81,20 @@ type (
 	}
 )
 
-func newWorkbench(base *tuiModel, paths ...string) *workbench {
+func newWorkbench(base *tuiModel, options ...StartOptions) *workbench {
+	opt := StartOptions{}
+	if len(options) > 0 {
+		opt = options[0]
+	}
 	base.input.Prompt = ""
 	w := &workbench{base: base, settings: defaultWorkspace(), focus: workFocus{kind: "input"}, status: "Ready"}
 	w.sessionPath = ".go-yaml.yaml"
-	explicit := len(paths) > 0 && paths[0] != ""
+	explicit := opt.Session != ""
 	if explicit {
-		w.sessionPath = paths[0]
+		w.sessionPath = opt.Session
 	}
 	source := w.sessionPath
-	if !explicit {
+	if !explicit && opt.UseHomeTemplate {
 		if _, err := os.Stat(source); os.IsNotExist(err) {
 			if home, err := os.UserHomeDir(); err == nil {
 				candidate := filepath.Join(home, ".go-yaml", "session.yaml")
@@ -114,10 +117,22 @@ func newWorkbench(base *tuiModel, paths ...string) *workbench {
 	} else if explicit || source != w.sessionPath || !os.IsNotExist(err) {
 		w.invalid = err.Error()
 		w.loadError = err
-	} else if s, e := decodeTUISession([]byte(base.config.Value())); e == nil && s.Layout >= 0 && s.Layout < len(tuiLayouts) {
-		w.settings.Live = s.Live
-		w.settings.Layout = tuiLayoutNames()[s.Layout]
-		w.settings.Outputs[1], _ = settingsFromSession(s)
+	}
+
+	if len(opt.OutputFormats) > 0 {
+		w.settings.Count = len(opt.OutputFormats)
+		for i := 1; i <= 6; i++ {
+			if i > len(opt.OutputFormats) {
+				delete(w.settings.Outputs, i)
+				continue
+			}
+			o, ok := w.settings.Outputs[i]
+			if !ok {
+				o = defaultOutput()
+			}
+			o.Format, o.Text = opt.OutputFormats[i-1], nil
+			w.settings.Outputs[i] = o
+		}
 	}
 
 	for i := range w.panes {
@@ -325,7 +340,7 @@ func (w *workbench) applyOutput() tea.Cmd {
 
 func (w *workbench) resetOutput() tea.Cmd {
 	w.panes[w.active].view.SetContent("")
-	w.settings.Outputs[w.active+1] = defaultWorkspace().Outputs[1]
+	w.settings.Outputs[w.active+1] = defaultOutput()
 	w.sync()
 	if err := w.save(); err != nil {
 		w.status = err.Error()
@@ -496,6 +511,8 @@ func (w *workbench) editConfig() tea.Cmd {
 
 func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 	switch v := msg.(type) {
+	case tea.ResumeMsg:
+		return w, w.mouseCommand()
 	case tea.WindowSizeMsg:
 		w.width, w.height = v.Width, v.Height
 		w.geometry()
@@ -624,6 +641,14 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 		return w, w.mouse(v)
 	case tea.KeyMsg:
 		key := v.String()
+		if key == tuiSuspendKey {
+			if w.modal != "" {
+				w.modal = ""
+				w.copyGeneration++
+			}
+			w.quitPending = false
+			return w, tea.Suspend
+		}
 		if w.invalid != "" {
 			switch key {
 			case "tab", "shift+tab", "left", "right":
@@ -640,6 +665,12 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 			}
 			return w, nil
 		}
+		if w.modal != "" {
+			w.modal = ""
+			w.copyGeneration++
+			w.quitPending = false
+			return w, nil
+		}
 		if key == "ctrl+c" && !w.quitPending {
 			w.quitPending = true
 			return w, nil
@@ -652,13 +683,6 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 			}
 			w.stop()
 			return w, tea.Quit
-		}
-		if w.modal != "" {
-			if key == "esc" {
-				w.modal = ""
-				w.copyGeneration++
-			}
-			return w, nil
 		}
 		if w.menu != "" {
 			switch key {
@@ -755,7 +779,7 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 			w.title = fmt.Sprintf("Run OUTPUT-%d as CLI. Copying command...", w.active+1)
 			w.copyGeneration++
 			generation := w.copyGeneration
-			return w, func() tea.Msg { return workCopy{generation, clipboard.WriteAll(command)} }
+			return w, func() tea.Msg { return workCopy{generation, writeClipboard(command)} }
 		case tuiEditKey:
 			if err := w.save(); err != nil {
 				w.status = err.Error()

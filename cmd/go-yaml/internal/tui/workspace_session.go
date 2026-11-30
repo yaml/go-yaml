@@ -84,11 +84,18 @@ func (s outputSettings) session(live bool, layout int) (tuiSession, error) {
 	return decodeTUISession(data)
 }
 
+func defaultOutput() outputSettings {
+	s, _ := settingsFromSession(tuiSession{Version: 1, Args: []string{"-y"}, Live: true})
+	return s
+}
+
 func defaultWorkspace() workspaceSettings {
-	s := workspaceSettings{GoYAML: "unknown", Mouse: true, Live: true, Layout: "grid", Count: 1, Outputs: map[int]outputSettings{}}
-	for i := 1; i <= 1; i++ {
-		s.Outputs[i], _ = settingsFromSession(tuiSession{Version: 1, Args: []string{"-y"}, Live: true})
-	}
+	s := workspaceSettings{GoYAML: "unknown", Mouse: true, Live: true, Layout: "grid", Count: 2, Outputs: map[int]outputSettings{}}
+	s.Outputs[1] = defaultOutput()
+	s.Outputs[2] = defaultOutput()
+	first, second := s.Outputs[1], s.Outputs[2]
+	first.Format, second.Format = "yaml-preserved", "json-pretty"
+	s.Outputs[1], s.Outputs[2] = first, second
 	return s
 }
 
@@ -103,6 +110,8 @@ func decodeWorkspace(data []byte) (workspaceSettings, error) {
 			return workspaceSettings{}, err
 		}
 		s := defaultWorkspace()
+		s.Count = 1
+		delete(s.Outputs, 2)
 		if old.Layout < 0 || old.Layout >= len(tuiLayouts) {
 			return s, errors.New("invalid layout")
 		}
@@ -419,7 +428,7 @@ const sessionHeader = "### go-yaml session configuration and state\n" +
 	"# You can share this state file with reported bugs and pull requests.\n" +
 	"#\n" +
 	"# Save a custom copy of this file as ~/.go-yaml/session.yaml for new session\n" +
-	"# defaults.\n" +
+	"# defaults when starting with explicit --tui (not with no arguments).\n" +
 	"#\n" +
 	"# Use `./go-yaml --session=my-session.yaml` to play a custom session.\n" +
 	"#\n" +

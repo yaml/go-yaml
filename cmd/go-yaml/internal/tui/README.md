@@ -24,7 +24,10 @@ printf 'a: b\n' | ./go-yaml --tui
 
 A controlling terminal is required.
 An input filename or piped input overrides the session's input.
-Processing flags initialize output pane 1; they do not change other panes.
+Output format flags select one to six panes in command-line order, including
+repeated formats: `./go-yaml --tui -Y -e -j`.
+Other processing flags apply to all outputs selected this way.
+Without format flags, processing flags initialize output pane 1.
 `--session` selects a session file, rather than a YAML input document.
 The file must exist, and subsequent saves update that same file.
 Relative paths are resolved from the working directory.
@@ -55,6 +58,7 @@ Hold Shift while dragging to select terminal text in terminals that support it.
 | Ctrl-X | Maximize or restore the current pane |
 | Ctrl-L | Clear Input and focus it |
 | Ctrl-Q | Save and quit |
+| Ctrl-Z | Suspend to the shell; use `fg` to resume |
 | Ctrl-C twice | Save and quit after confirmation |
 | Esc | Close a dropdown or auxiliary pane |
 
@@ -116,9 +120,13 @@ Advanced CLI arguments can be stored in a pane's `args` sequence.
 They must not include an input filename or TUI/session launch flags.
 
 Reset Output restores defaults for that output and reruns it.
-Reset Options restores one default output, live processing, Grid layout,
+Reset Options restores the two default outputs, live processing, Grid layout,
 and the built-in example input.
 It does not reread personal defaults.
+
+New sessions start with two outputs: YAML preserved and JSON pretty.
+Use `./go-yaml --tui -y -y -y` for three YAML outputs.
+Format flags override the session's pane count and output formats.
 
 ## Session files and personal defaults
 
@@ -137,17 +145,19 @@ Escaped or binary scalars preserve bytes that literal YAML cannot represent.
 Saved results appear immediately on opening; Live run refreshes them when enabled.
 With Live run disabled, use Ctrl-R or change an output option to refresh results.
 
-Save a customized session as `~/.go-yaml/session.yaml` to initialize new sessions.
+Save a customized session as `~/.go-yaml/session.yaml` to initialize new sessions
+started with explicit `--tui`.
+Starting `./go-yaml` without arguments does not read this template.
 Selection order is:
 
 1. An explicit `--session=FILE` uses that file directly.
 2. An existing local `.go-yaml.yaml` restores the local session.
-3. Otherwise, the home template initializes a new local session.
-4. Without a home template, built-in defaults and example input are used.
+3. With `--tui`, the home template initializes a new local session.
+4. Otherwise, built-in defaults and example input are used.
 
 Ordinary local saves never modify the home template.
 To edit it directly, explicitly select it with `--session`.
-Malformed home templates produce an error rather than silently using defaults.
+When selected, malformed home templates produce an error.
 Existing `.go-yaml` files are renamed automatically.
 Legacy directory sessions migrate with their old files retained in a numbered
 `.go-yaml.backup` directory.

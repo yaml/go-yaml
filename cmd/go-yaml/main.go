@@ -394,6 +394,7 @@ func buildOptions(configFile string, optionFlags []string, pluginSpecs ...string
 // main reads YAML from stdin, parses it, and outputs the node structure
 func main() {
 	useTUI := flag.Bool("tui", false, "Open interactive workbench")
+
 	sessionFile := flag.String("session", "", "Open and save a named TUI session")
 
 	// Initialize option registry
@@ -488,18 +489,27 @@ func main() {
 		flag.PrintDefaults()
 	}
 
+	var outputFormats []string
+	trackOutputFlags(flag.CommandLine, &outputFormats)
 	if barePluginFlag(os.Args[1:], flag.CommandLine) {
 		printAvailablePlugins()
 		return
 	}
 	flag.Parse()
+
 	if *showHelp && (*useTUI || *sessionFile != "") {
 		printHelp()
 		return
 	}
 	if *useTUI || *sessionFile != "" || len(os.Args) == 1 {
+		if len(outputFormats) > 6 {
+			log.Fatal("TUI accepts at most six output format flags")
+		}
 		var args []string
 		flag.Visit(func(f *flag.Flag) {
+			if _, ok := tuiOutputFormats[f.Name]; ok {
+				return
+			}
 			if f.Name == "session" || f.Name == "tui" || f.Name == "help" || f.Name == "h" {
 				return
 			}
@@ -523,7 +533,9 @@ func main() {
 			args = append(args, "--")
 			args = append(args, flag.Args()...)
 		}
-		if err := tui.Start(args, tui.StartOptions{Session: *sessionFile, Version: version}); err != nil {
+		if err := tui.Start(args, tui.StartOptions{
+			Session: *sessionFile, Version: version, UseHomeTemplate: *useTUI, OutputFormats: outputFormats,
+		}); err != nil {
 			log.Fatal(err)
 		}
 		return
@@ -650,134 +662,155 @@ func main() {
 	if destinationType != nil && structured.stage != stageYAML {
 		log.Fatal("--type requires YAML text input; use --from=yaml to force it")
 	}
-	if structured.stage != stageYAML {
-		var target stageKind
-		var profuse bool
-		switch {
-		case *tokenMode, *tokenProfuseMode:
-			target, profuse = stageToken, *tokenProfuseMode
-		case *eventMode, *eventProfuseMode:
-			target, profuse = stageEvent, *eventProfuseMode
-		case *nodeMode, *nodeProfuseMode:
-			target, profuse = stageNode, *nodeProfuseMode
-		case *yamlMode, *yamlPreserveMode:
-			target = stageYAML
-		case *jsonMode, *jsonPrettyMode:
-			log.Fatal("JSON output is only supported for YAML text input")
-		case *longMode:
-			target = stageNode
-		default:
-			log.Fatal("No output stage specified")
-		}
-		if err := processStructuredInput(structured, target, profuse,
-			compact, *yamlPreserveMode, opts); err != nil {
-			log.Fatal("Failed to process structured input:", err)
-		}
-		return
+	// Replay the same input for each selected format in argument order.
+	if len(outputFormats) == 0 {
+		outputFormats = []string{""}
 	}
-	input = bytes.NewReader(inputData)
+	modes := map[string]*bool{
+		"yaml": yamlMode, "yaml-preserved": yamlPreserveMode,
+		"json": jsonMode, "json-pretty": jsonPrettyMode,
+		"tokens": tokenMode, "tokens-detailed": tokenProfuseMode,
+		"events": eventMode, "events-detailed": eventProfuseMode,
+		"nodes": nodeMode, "nodes-detailed": nodeProfuseMode,
+	}
+	for index, format := range outputFormats {
+		if index > 0 {
+			fmt.Println()
+		}
+		if format != "" {
+			for name, selected := range modes {
+				*selected = name == format
+			}
+		}
+		if structured.stage != stageYAML {
+			var target stageKind
+			var profuse bool
+			switch {
+			case *tokenMode, *tokenProfuseMode:
+				target, profuse = stageToken, *tokenProfuseMode
+			case *eventMode, *eventProfuseMode:
+				target, profuse = stageEvent, *eventProfuseMode
+			case *nodeMode, *nodeProfuseMode:
+				target, profuse = stageNode, *nodeProfuseMode
+			case *yamlMode, *yamlPreserveMode:
+				target = stageYAML
+			case *jsonMode, *jsonPrettyMode:
+				log.Fatal("JSON output is only supported for YAML text input")
+			case *longMode:
+				target = stageNode
+			default:
+				log.Fatal("No output stage specified")
+			}
+			if err := processStructuredInput(structured, target, profuse,
+				compact, *yamlPreserveMode, opts); err != nil {
+				log.Fatal("Failed to process structured input:", err)
+			}
+			continue
+		}
+		input = bytes.NewReader(inputData)
 
-	// Process YAML input
-	if *eventMode {
-		// Use event formatting mode (compact by default)
-		if err := ProcessEvents(input, false, compact, unmarshalMode, opts...); err != nil {
-			log.Fatal("Failed to process events:", err)
-		}
-	} else if *eventProfuseMode {
-		// Use event formatting mode with profuse output
-		if err := ProcessEvents(input, true, compact, unmarshalMode, opts...); err != nil {
-			log.Fatal("Failed to process events:", err)
-		}
-	} else if *tokenMode {
-		// Use token formatting mode (compact by default)
-		if err := ProcessTokens(
-			input, false, compact, unmarshalMode, opts...); err != nil {
-			log.Fatal("Failed to process tokens:", err)
-		}
-	} else if *tokenProfuseMode {
-		// Use token formatting mode with profuse output
-		if err := ProcessTokens(
-			input, true, compact, unmarshalMode, opts...); err != nil {
-			log.Fatal("Failed to process tokens:", err)
-		}
-	} else if *jsonMode {
-		// Use JSON formatting mode (compact by default)
-		if err := ProcessJSON(destinationType, input, false, unmarshalMode, decodeMode, opts...); err != nil {
-			log.Fatal("Failed to process JSON:", err)
-		}
-	} else if *jsonPrettyMode {
-		// Use pretty JSON formatting mode
-		if err := ProcessJSON(destinationType, input, true, unmarshalMode, decodeMode, opts...); err != nil {
-			log.Fatal("Failed to process JSON:", err)
-		}
-	} else if *yamlMode {
-		// Use YAML formatting mode (clean by default)
-		if err := ProcessYAML(destinationType, input, false, unmarshalMode, decodeMode, marshalMode, encodeMode, opts); err != nil {
-			log.Fatal("Failed to process YAML:", err)
-		}
-	} else if *yamlPreserveMode {
-		// Use YAML formatting mode with preserve
-		if err := ProcessYAML(destinationType, input, true, unmarshalMode, decodeMode, marshalMode, encodeMode, opts); err != nil {
-			log.Fatal("Failed to process YAML:", err)
-		}
-	} else {
-		// Use node formatting mode (default)
-		profuse := *nodeProfuseMode
-		if unmarshalMode {
-			// Use Unmarshal mode
-			if err := ProcessNodeUnmarshal(input, profuse); err != nil {
-				log.Fatal("Failed to process YAML node:", err)
+		// Process YAML input
+		if *eventMode {
+			// Use event formatting mode (compact by default)
+			if err := ProcessEvents(input, false, compact, unmarshalMode, opts...); err != nil {
+				log.Fatal("Failed to process events:", err)
+			}
+		} else if *eventProfuseMode {
+			// Use event formatting mode with profuse output
+			if err := ProcessEvents(input, true, compact, unmarshalMode, opts...); err != nil {
+				log.Fatal("Failed to process events:", err)
+			}
+		} else if *tokenMode {
+			// Use token formatting mode (compact by default)
+			if err := ProcessTokens(
+				input, false, compact, unmarshalMode, opts...); err != nil {
+				log.Fatal("Failed to process tokens:", err)
+			}
+		} else if *tokenProfuseMode {
+			// Use token formatting mode with profuse output
+			if err := ProcessTokens(
+				input, true, compact, unmarshalMode, opts...); err != nil {
+				log.Fatal("Failed to process tokens:", err)
+			}
+		} else if *jsonMode {
+			// Use JSON formatting mode (compact by default)
+			if err := ProcessJSON(destinationType, input, false, unmarshalMode, decodeMode, opts...); err != nil {
+				log.Fatal("Failed to process JSON:", err)
+			}
+		} else if *jsonPrettyMode {
+			// Use pretty JSON formatting mode
+			if err := ProcessJSON(destinationType, input, true, unmarshalMode, decodeMode, opts...); err != nil {
+				log.Fatal("Failed to process JSON:", err)
+			}
+		} else if *yamlMode {
+			// Use YAML formatting mode (clean by default)
+			if err := ProcessYAML(destinationType, input, false, unmarshalMode, decodeMode, marshalMode, encodeMode, opts); err != nil {
+				log.Fatal("Failed to process YAML:", err)
+			}
+		} else if *yamlPreserveMode {
+			// Use YAML formatting mode with preserve
+			if err := ProcessYAML(destinationType, input, true, unmarshalMode, decodeMode, marshalMode, encodeMode, opts); err != nil {
+				log.Fatal("Failed to process YAML:", err)
 			}
 		} else {
-			// Use Loader mode with options
-			loader, err := yaml.NewLoader(input, opts...)
-			if err != nil {
-				log.Fatal("Failed to create loader:", err)
-			}
-
-			// Collect all documents
-			var docs []any
-
-			for {
-				var node yaml.Node
-				err := loader.Load(&node)
-				if errors.Is(err, io.EOF) {
-					break
+			// Use node formatting mode (default)
+			profuse := *nodeProfuseMode
+			if unmarshalMode {
+				// Use Unmarshal mode
+				if err := ProcessNodeUnmarshal(input, profuse); err != nil {
+					log.Fatal("Failed to process YAML node:", err)
 				}
-				if err != nil {
-					log.Fatal("Failed to load YAML node:", err)
-				}
-
-				var info any
-				if profuse {
-					info = FormatNode(node, profuse)
-				} else {
-					info = FormatNodeCompact(node)
-				}
-				docs = append(docs, info)
-			}
-
-			// Output as sequence if multiple documents, otherwise output single document
-			var output any
-			if len(docs) == 1 {
-				output = docs[0]
 			} else {
-				output = docs
-			}
+				// Use Loader mode with options
+				loader, err := yaml.NewLoader(input, opts...)
+				if err != nil {
+					log.Fatal("Failed to create loader:", err)
+				}
 
-			// Use dumper for output
-			var buf bytes.Buffer
-			enc, err := yaml.NewDumper(&buf)
-			if err != nil {
-				log.Fatal("Failed to create dumper:", err)
+				// Collect all documents
+				var docs []any
+
+				for {
+					var node yaml.Node
+					err := loader.Load(&node)
+					if errors.Is(err, io.EOF) {
+						break
+					}
+					if err != nil {
+						log.Fatal("Failed to load YAML node:", err)
+					}
+
+					var info any
+					if profuse {
+						info = FormatNode(node, profuse)
+					} else {
+						info = FormatNodeCompact(node)
+					}
+					docs = append(docs, info)
+				}
+
+				// Output as sequence if multiple documents, otherwise output single document
+				var output any
+				if len(docs) == 1 {
+					output = docs[0]
+				} else {
+					output = docs
+				}
+
+				// Use dumper for output
+				var buf bytes.Buffer
+				enc, err := yaml.NewDumper(&buf)
+				if err != nil {
+					log.Fatal("Failed to create dumper:", err)
+				}
+				if err := enc.Dump(output); err != nil {
+					log.Fatal("Failed to dump node info:", err)
+				}
+				if err := enc.Close(); err != nil {
+					log.Fatal("Failed to close dumper:", err)
+				}
+				fmt.Print(buf.String())
 			}
-			if err := enc.Dump(output); err != nil {
-				log.Fatal("Failed to dump node info:", err)
-			}
-			if err := enc.Close(); err != nil {
-				log.Fatal("Failed to close dumper:", err)
-			}
-			fmt.Print(buf.String())
 		}
 	}
 }
@@ -909,6 +942,7 @@ Configuration:
 Other Options:
   --tui           Open interactive workbench (also the default with no args)
   --session FILE  Open and save a named TUI session
+  --tui -Y -J     Open TUI with up to six ordered output format flags
   -h, --help       Show this help information
 
 `, version)

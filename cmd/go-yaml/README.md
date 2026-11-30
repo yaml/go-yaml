@@ -60,6 +60,19 @@ Until that coordinated release, build this development version with `make cli`.
 The temporary library pin refers to the published base commit; it is replaced
 by the workspace during development and must be advanced before release.
 
+## Multiple output formats
+
+Specify multiple output flags to process the same input in command-line order.
+Each output is separated from the next by a blank line.
+Repeated formats are supported.
+
+```bash
+./go-yaml -Y -J -E <<<'foo: bar'
+```
+
+This prints YAML preserved, JSON pretty, and detailed events, in that order.
+With `--tui`, these flags select separate output panes instead.
+
 ## Features
 
 ### YAML Parsing and Encoding

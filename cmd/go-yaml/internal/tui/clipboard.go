@@ -4,7 +4,6 @@
 package tui
 
 import (
-	"github.com/atotto/clipboard"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -21,7 +20,7 @@ func (m *tuiModel) showCommand(command string) tea.Cmd {
 	m.modal = command + "\n\nEsc: close"
 	write := m.copyClipboard
 	if write == nil {
-		write = clipboard.WriteAll
+		write = writeClipboard
 	}
 	return func() tea.Msg { return tuiCopyResult{generation, write(command)} }
 }

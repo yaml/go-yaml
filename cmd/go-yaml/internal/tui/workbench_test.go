@@ -27,7 +27,7 @@ func TestWorkspaceSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(data), "output-count:") || strings.Contains(string(data), "  2:") {
+	if strings.Contains(string(data), "output-count:") || !strings.Contains(string(data), "  2:") {
 		t.Fatal(string(data))
 	}
 	got, err := decodeWorkspace(data)
@@ -80,9 +80,9 @@ func testWorkbench(t *testing.T) *workbench {
 	base.input.SetValue("foo: bar\n")
 	data, _ := encodeTUISession(tuiSession{Version: 1, Args: []string{"-y"}, Live: true})
 	base.config.SetValue(string(data))
-	w := newWorkbench(base)
+	w := newWorkbench(base, StartOptions{OutputFormats: []string{"yaml"}})
 	for i := 2; i <= 6; i++ {
-		w.settings.Outputs[i] = defaultWorkspace().Outputs[1]
+		w.settings.Outputs[i] = defaultOutput()
 	}
 	w.width = 300
 	w.height = 60
@@ -275,6 +275,7 @@ func TestWorkspaceConfigEditRecoveryAndReset(t *testing.T) {
 	}
 	generation := w.panes[0].generation
 	next := defaultWorkspace()
+	next.Outputs[1] = w.settings.Outputs[1]
 	next.Input = w.base.input.Value()
 	next.Count = 3
 	o := next.Outputs[3]
@@ -294,7 +295,7 @@ func TestWorkspaceConfigEditRecoveryAndReset(t *testing.T) {
 	w.sidebar = "global"
 	w.globalRow = 4
 	w.activateSide()
-	if w.settings.Count != 1 || w.base.input.Value() != exampleInput {
+	if w.settings.Count != 2 || w.base.input.Value() != exampleInput {
 		t.Fatal("global reset")
 	}
 	var example map[string]any
@@ -593,7 +594,12 @@ func TestSessionSourcesAndTemplateIsolation(t *testing.T) {
 	if err = os.WriteFile(templatePath, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w := newWorkbench(base)
+	originalInput := base.input.Value()
+	plain := newWorkbench(base)
+	if plain.loadError != nil || plain.base.input.Value() != originalInput {
+		t.Fatal("implicit TUI startup used the home template")
+	}
+	w := newWorkbench(base, StartOptions{UseHomeTemplate: true})
 	if w.loadError != nil || w.invalid != "" || w.base.input.Value() != template.Input || w.settings.Layout != "grid" {
 		t.Fatalf("template not loaded: %+v", w.settings)
 	}
@@ -605,7 +611,7 @@ func TestSessionSourcesAndTemplateIsolation(t *testing.T) {
 	if err != nil || string(unchanged) != string(data) {
 		t.Fatal("template overwritten")
 	}
-	local := newWorkbench(base)
+	local := newWorkbench(base, StartOptions{UseHomeTemplate: true})
 	if local.base.input.Value() != "from: local\n" {
 		t.Fatal("local session did not win")
 	}
@@ -615,7 +621,7 @@ func TestSessionSourcesAndTemplateIsolation(t *testing.T) {
 	if err = os.WriteFile("custom.yaml", namedData, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	custom := newWorkbench(base, "custom.yaml")
+	custom := newWorkbench(base, StartOptions{Session: "custom.yaml", UseHomeTemplate: true})
 	if custom.base.input.Value() != named.Input {
 		t.Fatal("named session did not win")
 	}
@@ -633,7 +639,7 @@ func TestSessionSourcesAndTemplateIsolation(t *testing.T) {
 	if err != nil || decoded.Input != "from: local\n" {
 		t.Fatal("named save changed local session")
 	}
-	missing := newWorkbench(base, "missing.yaml")
+	missing := newWorkbench(base, StartOptions{Session: "missing.yaml"})
 	if missing.loadError == nil {
 		t.Fatal("missing named file silently accepted")
 	}
@@ -643,7 +649,11 @@ func TestSessionSourcesAndTemplateIsolation(t *testing.T) {
 	if err = os.WriteFile(templatePath, []byte("outputs: [broken]"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	invalid := newWorkbench(base)
+	plain = newWorkbench(base)
+	if plain.loadError != nil || plain.invalid != "" {
+		t.Fatal("implicit TUI startup read an invalid home template")
+	}
+	invalid := newWorkbench(base, StartOptions{UseHomeTemplate: true})
 	if invalid.loadError == nil {
 		t.Fatal("invalid home template silently accepted")
 	}
@@ -668,7 +678,7 @@ func TestDocumentedSessionStyle(t *testing.T) {
 		"~/.go-yaml/session.yaml", "--session=my-session.yaml",
 		"cmd/go-yaml/internal/tui/README.md", "go-yaml: v4.0.0\n\n",
 		"    # Output format:\n    # - yaml\n",
-		"    format: yaml\n\n    # Version defaults: v2, v3, v4\n",
+		"    format: yaml-preserved\n\n    # Version defaults: v2, v3, v4\n",
 		"    # For boolean values: blank = default, true = +, false = -\n",
 		"    # Allow unescaped Unicode characters (boolean)\n",
 	} {
@@ -1101,5 +1111,104 @@ func TestHelpExternalEditor(t *testing.T) {
 	}
 	if _, err = os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("temporary Help file retained")
+	}
+}
+
+func TestCommandPopupClosesOnAnyKey(t *testing.T) {
+	for _, key := range []tea.KeyMsg{
+		{Type: tea.KeyRunes, Runes: []rune("a")},
+		{Type: tea.KeyEnter},
+		{Type: tea.KeyEsc},
+		{Type: tea.KeyCtrlQ},
+		{Type: tea.KeyCtrlC},
+	} {
+		w := testWorkbench(t)
+		w.modal = "./go-yaml -y"
+		input := w.base.input.Value()
+		if !strings.Contains(w.View(), "Press any key to close") {
+			t.Fatal("missing dismissal hint")
+		}
+		_, cmd := w.Update(key)
+		if w.modal != "" || cmd != nil || w.quitPending {
+			t.Fatalf("key %s did not just dismiss popup", key.String())
+		}
+		if w.base.input.Value() != input {
+			t.Fatal("dismissal key edited input")
+		}
+	}
+}
+
+func TestStartupOutputDefaultsAndCount(t *testing.T) {
+	base := testWorkbench(t).base
+	w := newWorkbench(base)
+	if w.settings.Count != 2 || w.settings.Outputs[1].Format != "yaml-preserved" ||
+		w.settings.Outputs[2].Format != "json-pretty" {
+		t.Fatal("incorrect startup output defaults")
+	}
+	if err := w.save(); err != nil {
+		t.Fatal(err)
+	}
+	for count := 1; count <= 6; count++ {
+		formats := make([]string, count)
+		for i := range formats {
+			formats[i] = "events"
+		}
+		w = newWorkbench(base, StartOptions{OutputFormats: formats})
+		if w.settings.Count != count || len(w.settings.Outputs) != count {
+			t.Fatalf("incorrect output count for %d formats", count)
+		}
+		for _, output := range w.settings.Outputs {
+			if output.Format != "events" || output.Text != nil {
+				t.Fatalf("%d formats did not reset format and cached output", count)
+			}
+		}
+	}
+}
+
+func TestSuspendAndResume(t *testing.T) {
+	w := testWorkbench(t)
+	before := w.base.input.Value()
+	w.quitPending = true
+	_, cmd := w.Update(tea.KeyMsg{Type: tea.KeyCtrlZ})
+	if cmd == nil {
+		t.Fatal("Ctrl-Z did not suspend")
+	}
+	if _, ok := cmd().(tea.SuspendMsg); !ok {
+		t.Fatal("Ctrl-Z did not return a suspend command")
+	}
+	if w.quitPending || w.base.input.Value() != before {
+		t.Fatal("suspend changed input or retained quit confirmation")
+	}
+	for _, mouse := range []bool{false, true} {
+		w.settings.Mouse = mouse
+		_, cmd = w.Update(tea.ResumeMsg{})
+		if cmd == nil || !reflect.DeepEqual(cmd(), w.mouseCommand()()) {
+			t.Fatal("resume did not restore mouse preference")
+		}
+	}
+}
+
+func TestSuspendFromCommandPopup(t *testing.T) {
+	w := testWorkbench(t)
+	input := w.base.input.Value()
+	w.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	if w.modal == "" {
+		t.Fatal("Ctrl-S did not open command popup")
+	}
+	generation := w.copyGeneration
+	_, cmd := w.Update(tea.KeyMsg{Type: tea.KeyCtrlZ})
+	if cmd == nil {
+		t.Fatal("Ctrl-Z only closed the popup instead of suspending")
+	}
+	if _, ok := cmd().(tea.SuspendMsg); !ok {
+		t.Fatal("Ctrl-Z did not suspend from command popup")
+	}
+	if w.modal != "" || w.copyGeneration == generation {
+		t.Fatal("suspending did not dismiss popup and invalidate callbacks")
+	}
+	w.Update(workCopy{generation, nil})
+	w.Update(tea.ResumeMsg{})
+	if w.modal != "" || w.base.input.Value() != input {
+		t.Fatal("resume changed input or reopened command popup")
 	}
 }

@@ -15,6 +15,7 @@ const (
 	tuiMaximizeKey = "ctrl+x"
 	tuiClearKey    = "ctrl+l"
 	tuiQuitKey     = "ctrl+q"
+	tuiSuspendKey  = "ctrl+z"
 )
 
 func tuiKeyLabel(key string) string {
@@ -42,6 +43,7 @@ func tuiShortcutHelp(separator string) string {
 		{tuiLayoutKey, "change layout"},
 		{tuiClearKey, "clear and focus input"},
 		{tuiQuitKey, "save and quit"},
+		{tuiSuspendKey, "suspend (fg to resume)"},
 	}
 	var labels []string
 	for _, binding := range bindings {
