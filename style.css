@@ -12,7 +12,8 @@ header nav { gap: 8px; }
 button, select { font: inherit; border: 1px solid #776272; border-radius: 3px; padding: .3rem .6rem; background: #33242f; color: #eee; }
 button:focus-visible, select:focus-visible { outline: 2px solid #00d7ff; }
 button { cursor: pointer; }
-#status { color: #ffdc66; flex: 1; }
+#status { color: #ffdc66; flex: 1; opacity: 1; transition: opacity 250ms; }
+#status.fading { opacity: 0; }
 #terminal { flex: 1; min-height: 0; padding: 4px; }
 .xterm { height: 100%; }
 .xterm .xterm-viewport { scrollbar-width: none; }
