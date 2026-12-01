@@ -279,6 +279,9 @@ func (w *workbench) setPluginValue(value string) tea.Cmd {
 	o := w.settings.Outputs[w.active+1]
 	if c.field == "copy-pane" {
 		if value == "read from file" || value == "write to file" {
+			if w.host != nil {
+				return w.browserFile(false, value)
+			}
 			w.pluginUI.control = pluginControl{field: value}
 			w.pluginUI.input = textinput.New()
 			w.pluginUI.input.Focus()
@@ -439,6 +442,9 @@ func (w *workbench) setPluginValue(value string) tea.Cmd {
 }
 
 func (w *workbench) editPlugin() tea.Cmd {
+	if w.host != nil {
+		return w.editConfig()
+	}
 	u := &w.pluginUI
 	u.slot = w.active
 	if u.path == "" {

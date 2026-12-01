@@ -53,6 +53,7 @@ type (
 		slot int
 	}
 	workbench struct {
+		host                *BrowserHost
 		base                *tuiModel
 		pluginUI            pluginInteraction
 		settings            workspaceSettings
@@ -93,6 +94,7 @@ func newWorkbench(base *tuiModel, options ...StartOptions) *workbench {
 	}
 	base.input.Prompt = ""
 	w := &workbench{base: base, settings: defaultWorkspace(), focus: workFocus{kind: "input"}, status: "Ready"}
+	w.host = opt.Browser
 	w.sessionPath = ".go-yaml.yaml"
 	explicit := opt.Session != ""
 	if explicit {
@@ -109,7 +111,11 @@ func newWorkbench(base *tuiModel, options ...StartOptions) *workbench {
 			}
 		}
 	}
-	if data, err := os.ReadFile(source); err == nil {
+	read := os.ReadFile
+	if w.host != nil {
+		read = func(string) ([]byte, error) { return w.host.Load() }
+	}
+	if data, err := read(source); err == nil {
 		if s, e := decodeWorkspace(data); e == nil {
 			w.settings = s
 			base.input.SetValue(s.Input)
@@ -164,6 +170,10 @@ func newWorkbench(base *tuiModel, options ...StartOptions) *workbench {
 }
 
 func (w *workbench) sync() {
+	if w.host != nil {
+		w.settings.Live = true
+		w.settings.Mouse = true
+	}
 	layout, _ := tuiChoice(w.settings.Layout, tuiLayoutNames())
 	for i := 0; i < w.settings.Count; i++ {
 		s, err := w.settings.Outputs[i+1].session(w.settings.Live, layout)
@@ -196,6 +206,12 @@ func (w *workbench) save() error {
 	if err != nil {
 		return err
 	}
+	if w.host != nil {
+		if err := w.host.Save(data); err != nil {
+			w.status = err.Error()
+		}
+		return nil
+	}
 	return atomicTUIFile(w.sessionPath, data)
 }
 
@@ -217,6 +233,13 @@ func (w *workbench) run(slot int) tea.Cmd {
 			return paneResult{slot, generation, "Errors:\n" + pluginErr.Error()}
 		}
 		defer cancel()
+		if w.host != nil {
+			text, err := w.host.Run(ctx, slot, input, args)
+			if err != nil {
+				text += "\nErrors:\n" + err.Error()
+			}
+			return paneResult{slot, generation, text}
+		}
 		binary, err := os.Executable()
 		if err != nil {
 			return paneResult{slot, generation, err.Error()}
@@ -289,14 +312,25 @@ func (w *workbench) setFocus(f workFocus) {
 }
 
 func (w *workbench) targets() []workFocus {
+	if w.phoneLayout() && w.sidebar != "" {
+		return []workFocus{{kind: "side"}, {kind: "config"}, {kind: "help"}}
+	}
 	var targets []workFocus
 	if w.sidebar != "" {
 		targets = append(targets, workFocus{kind: "side"})
 	}
 	targets = append(targets, workFocus{kind: "input"})
-	for i := 0; i < w.settings.Count; i++ {
+	count := w.settings.Count
+	if w.phoneLayout() {
+		count = 1
+	}
+	for i := 0; i < count; i++ {
 		for _, k := range []string{"output", "format", "pane-config"} {
-			targets = append(targets, workFocus{k, i})
+			slot := i
+			if w.phoneLayout() {
+				slot = w.active
+			}
+			targets = append(targets, workFocus{k, slot})
 		}
 	}
 	return append(targets, workFocus{kind: "config"}, workFocus{kind: "help"})
@@ -368,6 +402,12 @@ func (w *workbench) resetOutput() tea.Cmd {
 
 func (w *workbench) choices() []string {
 	switch w.menu {
+	case "output-select":
+		choices := make([]string, w.settings.Count)
+		for i := range choices {
+			choices[i] = fmt.Sprintf("OUTPUT-%d", i+1)
+		}
+		return choices
 	case "plugin":
 		return w.pluginUI.control.choices
 	case "count":
@@ -387,6 +427,10 @@ func (w *workbench) selectMenu() tea.Cmd {
 		w.panes[w.active].editor.controls.dropdown = false
 	}()
 	switch w.menu {
+	case "output-select":
+		w.setFocus(workFocus{"output", w.choice})
+		w.geometry()
+		return nil
 	case "plugin":
 		return w.setPluginValue(w.pluginUI.control.choices[w.choice])
 	case "count":
@@ -467,7 +511,11 @@ func (w *workbench) selectMenu() tea.Cmd {
 func (w *workbench) activateSide() tea.Cmd {
 	switch w.sidebar {
 	case "global":
-		switch w.globalRow {
+		row := w.globalRow
+		if w.host != nil {
+			row += 2
+		}
+		switch row {
 		case 0:
 			w.settings.Live = !w.settings.Live
 			w.sync()
@@ -525,6 +573,11 @@ func (w *workbench) activateSide() tea.Cmd {
 }
 
 func (w *workbench) editConfig() tea.Cmd {
+	if w.host != nil {
+		w.settings.Input = w.base.input.Value()
+		data, _ := encodeWorkspace(w.settings)
+		return w.browserEdit("settings", string(data), false)
+	}
 	w.editing = true
 	for i := 0; i < w.settings.Count; i++ {
 		if w.panes[i].status == "Running" {
@@ -546,6 +599,12 @@ func (w *workbench) editConfig() tea.Cmd {
 
 func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 	switch v := msg.(type) {
+	case BrowserAction:
+		return w, w.browserAction(v)
+	case browserEditResult:
+		return w, w.finishBrowserEdit(v)
+	case browserFileResult:
+		return w, w.finishBrowserFile(v)
 	case pluginEditorResult:
 		return w, w.finishPluginEdit(v.err)
 	case tea.ResumeMsg:
@@ -732,6 +791,9 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 			w.pluginUI.input, cmd = w.pluginUI.input.Update(v)
 			return w, cmd
 		}
+		if key == tuiSuspendKey && w.host != nil {
+			return w, nil
+		}
 		if key == tuiSuspendKey {
 			if w.modal != "" {
 				w.modal = ""
@@ -881,11 +943,19 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 				return w, nil
 			}
 			binary, err := os.Executable()
+			if w.host != nil {
+				binary = "go-yaml"
+				err = nil
+			}
 			if err != nil {
 				w.status = err.Error()
 				return w, nil
 			}
 			cwd, err := os.Getwd()
+			if w.host != nil {
+				cwd = "."
+				err = nil
+			}
 			if err != nil {
 				w.status = err.Error()
 				return w, nil
@@ -905,7 +975,11 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 			w.title = fmt.Sprintf("Run OUTPUT-%d as CLI. Copying command...", w.active+1)
 			w.copyGeneration++
 			generation := w.copyGeneration
-			return w, func() tea.Msg { return workCopy{generation, writeClipboard(command)} }
+			write := writeClipboard
+			if w.host != nil {
+				write = w.host.Copy
+			}
+			return w, func() tea.Msg { return workCopy{generation, write(command)} }
 		case tuiPaneEditKey:
 			if err := w.save(); err != nil {
 				w.status = err.Error()
@@ -934,7 +1008,7 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 				}
 				switch w.sidebar {
 				case "global":
-					w.globalRow = (w.globalRow + delta + 5) % 5
+					w.globalRow = (w.globalRow + delta + w.globalRowCount()) % w.globalRowCount()
 				case "help":
 					w.scroll += delta
 				case "output":
@@ -965,6 +1039,12 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 			case "pane-config":
 				w.openSide("output")
 				return w, nil
+			case "output":
+				if w.phoneLayout() {
+					w.menu = "output-select"
+					w.choice = w.active
+					return w, nil
+				}
 			case "format":
 				w.menu = "format"
 				w.choice = w.panes[w.active].editor.controls.mode
@@ -1043,6 +1123,9 @@ func (w *workbench) editOutput() tea.Cmd {
 }
 
 func (w *workbench) editSnapshot(pattern, text string) tea.Cmd {
+	if w.host != nil {
+		return w.browserEdit("preview", text, true)
+	}
 	f, err := os.CreateTemp("", pattern)
 	if err != nil {
 		w.status = err.Error()
@@ -1083,6 +1166,9 @@ func (w *workbench) outputControlIndices() []int {
 }
 
 func (w *workbench) editInput() tea.Cmd {
+	if w.host != nil {
+		return w.browserEdit("input", w.base.input.Value(), false)
+	}
 	f, err := os.CreateTemp("", "go-yaml-input-*.yaml")
 	if err != nil {
 		w.status = err.Error()
@@ -1102,4 +1188,11 @@ func (w *workbench) editInput() tea.Cmd {
 	w.editorPath = path
 	done := func(err error) tea.Msg { return workEditor{err: err} }
 	return externalPaneEditor(path, done)
+}
+
+func (w *workbench) globalRowCount() int {
+	if w.host != nil {
+		return 3
+	}
+	return 5
 }

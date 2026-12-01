@@ -43,6 +43,9 @@ func (w *workbench) optionSettingsAction(action, value string) tea.Cmd {
 		return w.pluginFileAction("options:"+action, value)
 	}
 	if value == "read from file" || value == "write to file" {
+		if w.host != nil {
+			return w.browserFile(true, value)
+		}
 		w.pluginUI.control = pluginControl{field: "options:" + value}
 		w.pluginUI.input = textinput.New()
 		w.pluginUI.input.Focus()
@@ -122,6 +125,18 @@ func (w *workbench) applyOptionSettings(data []byte, targets []int) tea.Cmd {
 
 // settingsFileData updates one section while retaining the other section.
 func settingsFileData(path string, data []byte, options, overwrite bool) ([]byte, error) {
+	var old []byte
+	if overwrite {
+		var err error
+		old, err = os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return mergeSettingsData(old, data, options)
+}
+
+func mergeSettingsData(old, data []byte, options bool) ([]byte, error) {
 	var fresh map[string]any
 	if err := yaml.Load(data, &fresh); err != nil {
 		return nil, err
@@ -129,15 +144,11 @@ func settingsFileData(path string, data []byte, options, overwrite bool) ([]byte
 	if !options {
 		fresh = map[string]any{"plugins": fresh}
 	}
-	if !overwrite {
+	if len(old) == 0 {
 		return yaml.Dump(fresh)
 	}
-	old, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
 	var existing map[string]any
-	if err = yaml.Load(old, &existing, yaml.WithUniqueKeys(), yaml.WithSingleDocument()); err != nil {
+	if err := yaml.Load(old, &existing, yaml.WithUniqueKeys(), yaml.WithSingleDocument()); err != nil {
 		return nil, err
 	}
 	if existing == nil {

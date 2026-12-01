@@ -85,6 +85,10 @@ endif
 
 SHELL-NAME := makes go-yaml
 include $(MAKES)/clean.mk
+ifneq ($(filter web cli-serve cli-publish test-web web-deps,$(MAKECMDGOALS)),)
+include $(MAKES)/node.mk
+endif
+
 include $(MAKES)/shell.mk
 
 MAKES-CLEAN := $(CLI-BINARY) $(GOLANGCI-LINT) *.so .go-yaml.yaml
@@ -328,3 +332,39 @@ cli-workspace: .cache/cli-work/go.work
 	mkdir -p .cache/cli-work
 	printf 'go 1.18\n\nuse (\n  ../..\n  ../../cmd/go-yaml\n)\n' > $@.tmp
 	mv $@.tmp $@
+
+# Static browser workbench. Browser dependencies are installed only on demand.
+
+WEB-SOURCE := cmd/go-yaml/web
+WEB-CACHE := .cache/web
+HOST ?= 127.0.0.1
+PORT ?= 8000
+PAGES_REMOTE ?= origin
+WEB_TEST_ARGS ?=
+
+web-deps: $(NODE) $(WEB-CACHE)/node_modules/.package-lock.json
+
+$(WEB-CACHE)/node_modules/.package-lock.json: $(WEB-SOURCE)/package.json $(WEB-SOURCE)/package-lock.json | $(NODE)
+	mkdir -p $(WEB-CACHE)
+	cp $(WEB-SOURCE)/package*.json $(WEB-CACHE)/
+	cd $(WEB-CACHE) && npm ci --ignore-scripts --cache $(CURDIR)/.cache/npm
+
+web: $(GO-DEPS) .cache/cli-work/go.work web-deps
+	node $(WEB-SOURCE)/build.mjs
+
+cli-serve: web
+	HOST=$(HOST) PORT=$(PORT) node $(WEB-SOURCE)/serve.mjs
+
+cli-publish: web
+	PAGES_REMOTE=$(PAGES_REMOTE) node $(WEB-SOURCE)/publish.mjs
+
+$(WEB-CACHE)/browsers/.installed: $(WEB-SOURCE)/package-lock.json | web-deps
+	PLAYWRIGHT_BROWSERS_PATH=$(CURDIR)/$(WEB-CACHE)/browsers \
+	  $(WEB-CACHE)/node_modules/.bin/playwright install chromium firefox webkit
+	touch $@
+
+test-web: web $(WEB-CACHE)/browsers/.installed
+	PLAYWRIGHT_BROWSERS_PATH=$(CURDIR)/$(WEB-CACHE)/browsers \
+	  $(WEB-CACHE)/node_modules/.bin/playwright test \
+	  --config=$(WEB-SOURCE)/playwright.config.js $(WEB_TEST_ARGS)
+	node --test $(WEB-SOURCE)/publish.test.mjs

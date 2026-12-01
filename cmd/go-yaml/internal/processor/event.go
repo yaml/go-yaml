@@ -1,9 +1,9 @@
 // Copyright 2025 The go-yaml Project Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-// Package main provides YAML event formatting utilities for the go-yaml tool.
+// Package processor provides YAML event formatting utilities for the go-yaml tool.
 
-package main
+package processor
 
 import (
 	"bytes"
@@ -75,11 +75,11 @@ type EventInfo struct {
 }
 
 // ProcessEvents reads YAML from reader and outputs event information
-func ProcessEvents(reader io.Reader, profuse, compact, unmarshal bool, opts ...yaml.Option) error {
+func ProcessEvents(outputWriter io.Writer, reader io.Reader, profuse, compact, unmarshal bool, opts ...yaml.Option) error {
 	if unmarshal {
-		return processEventsUnmarshal(reader, profuse, compact)
+		return processEventsUnmarshal(outputWriter, reader, profuse, compact)
 	}
-	return processEventsDecode(reader, profuse, compact, opts...)
+	return processEventsDecode(outputWriter, reader, profuse, compact, opts...)
 }
 
 // dumpEventInfo dumps value to a YAML string using a temporary Dumper.
@@ -106,7 +106,7 @@ func dumpEventInfo(what string, value any) (string, error) {
 }
 
 // processEventsDecode uses libyaml.Parser.Parse for YAML processing
-func processEventsDecode(reader io.Reader, profuse, compact bool, opts ...yaml.Option) error {
+func processEventsDecode(outputWriter io.Writer, reader io.Reader, profuse, compact bool, opts ...yaml.Option) error {
 	// Read all input from reader
 	input, err := io.ReadAll(reader)
 	if err != nil {
@@ -197,7 +197,7 @@ func processEventsDecode(reader io.Reader, profuse, compact bool, opts ...yaml.O
 			if err != nil {
 				return err
 			}
-			fmt.Print(out)
+			fmt.Fprint(outputWriter, out)
 		}
 	} else {
 		// For non-compact mode, output each event as a separate mapping
@@ -208,7 +208,7 @@ func processEventsDecode(reader io.Reader, profuse, compact bool, opts ...yaml.O
 			if err != nil {
 				return err
 			}
-			fmt.Print(out)
+			fmt.Fprint(outputWriter, out)
 		}
 	}
 
@@ -216,7 +216,7 @@ func processEventsDecode(reader io.Reader, profuse, compact bool, opts ...yaml.O
 }
 
 // processEventsUnmarshal uses libyaml.Parser.Parse for YAML processing
-func processEventsUnmarshal(reader io.Reader, profuse, compact bool) error {
+func processEventsUnmarshal(outputWriter io.Writer, reader io.Reader, profuse, compact bool) error {
 	// Read all input from reader
 	input, err := io.ReadAll(reader)
 	if err != nil {
@@ -307,7 +307,7 @@ func processEventsUnmarshal(reader io.Reader, profuse, compact bool) error {
 			if err != nil {
 				return err
 			}
-			fmt.Print(out)
+			fmt.Fprint(outputWriter, out)
 		}
 	} else {
 		// For non-compact mode, output each event as a separate mapping
@@ -318,7 +318,7 @@ func processEventsUnmarshal(reader io.Reader, profuse, compact bool) error {
 			if err != nil {
 				return err
 			}
-			fmt.Print(out)
+			fmt.Fprint(outputWriter, out)
 		}
 	}
 

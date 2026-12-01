@@ -8,20 +8,17 @@
 package main
 
 import (
-	"bytes"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log"
 	"os"
 	"reflect"
-	"strings"
 
 	"go.yaml.in/yaml/v4/cmd/go-yaml/internal/tui"
 
 	"go.yaml.in/yaml/v4"
-	"go.yaml.in/yaml/v4/cmd/go-yaml/internal/pluginconfig"
+	"go.yaml.in/yaml/v4/cmd/go-yaml/internal/processor"
 	"go.yaml.in/yaml/v4/internal/libyaml"
 	"go.yaml.in/yaml/v4/plugin/tabindent"
 )
@@ -63,213 +60,6 @@ func (s *stringSlice) Set(value string) error {
 	return nil
 }
 
-// optionSpec defines metadata for an option
-type optionSpec struct {
-	typ     string // "bool", "int", "string", "multi"
-	handler func(value string) ([]yaml.Option, error)
-}
-
-// optionRegistry maps option names (including short aliases) to their specs
-var optionRegistry map[string]optionSpec
-
-// initOptionRegistry initializes the option registry
-func initOptionRegistry() {
-	optionRegistry = map[string]optionSpec{
-		// Version presets
-		"v2": {typ: "preset", handler: func(string) ([]yaml.Option, error) {
-			return []yaml.Option{yaml.WithV2Defaults()}, nil
-		}},
-		"v3": {typ: "preset", handler: func(string) ([]yaml.Option, error) {
-			return []yaml.Option{yaml.WithV3Defaults()}, nil
-		}},
-		"v4": {typ: "preset", handler: func(string) ([]yaml.Option, error) {
-			return []yaml.Option{yaml.WithV4Defaults()}, nil
-		}},
-
-		// Formatting options
-		"indent": {typ: "int", handler: func(value string) ([]yaml.Option, error) {
-			var val int
-			if _, err := fmt.Sscanf(value, "%d", &val); err != nil {
-				return nil, errors.New("indent requires integer value (2-9)")
-			}
-			if val < 2 || val > 9 {
-				return nil, errors.New("indent must be between 2 and 9")
-			}
-			return []yaml.Option{yaml.WithIndent(val)}, nil
-		}},
-		"compact-seq-indent": {typ: "bool", handler: func(value string) ([]yaml.Option, error) {
-			val := value == "true"
-			return []yaml.Option{yaml.WithCompactSeqIndent(val)}, nil
-		}},
-		"compact": {typ: "bool", handler: func(value string) ([]yaml.Option, error) {
-			val := value == "true"
-			return []yaml.Option{yaml.WithCompactSeqIndent(val)}, nil
-		}},
-		"line-width": {typ: "int", handler: func(value string) ([]yaml.Option, error) {
-			var val int
-			if _, err := fmt.Sscanf(value, "%d", &val); err != nil {
-				return nil, errors.New("line-width requires integer value")
-			}
-			return []yaml.Option{yaml.WithLineWidth(val)}, nil
-		}},
-		"width": {typ: "int", handler: func(value string) ([]yaml.Option, error) {
-			var val int
-			if _, err := fmt.Sscanf(value, "%d", &val); err != nil {
-				return nil, errors.New("width requires integer value")
-			}
-			return []yaml.Option{yaml.WithLineWidth(val)}, nil
-		}},
-		"unicode": {typ: "bool", handler: func(value string) ([]yaml.Option, error) {
-			val := value == "true"
-			return []yaml.Option{yaml.WithUnicode(val)}, nil
-		}},
-		"unique-keys": {typ: "bool", handler: func(value string) ([]yaml.Option, error) {
-			val := value == "true"
-			return []yaml.Option{yaml.WithUniqueKeys(val)}, nil
-		}},
-		"unique": {typ: "bool", handler: func(value string) ([]yaml.Option, error) {
-			val := value == "true"
-			return []yaml.Option{yaml.WithUniqueKeys(val)}, nil
-		}},
-		"canonical": {typ: "bool", handler: func(value string) ([]yaml.Option, error) {
-			val := value == "true"
-			return []yaml.Option{yaml.WithCanonical(val)}, nil
-		}},
-		"line-break": {typ: "string", handler: func(value string) ([]yaml.Option, error) {
-			var lb yaml.LineBreak
-			switch value {
-			case "ln":
-				lb = yaml.LineBreakLN
-			case "cr":
-				lb = yaml.LineBreakCR
-			case "crln":
-				lb = yaml.LineBreakCRLN
-			default:
-				return nil, errors.New("line-break must be ln, cr, or crln")
-			}
-			return []yaml.Option{yaml.WithLineBreak(lb)}, nil
-		}},
-		"explicit-start": {typ: "bool", handler: func(value string) ([]yaml.Option, error) {
-			val := value == "true"
-			return []yaml.Option{yaml.WithExplicitStart(val)}, nil
-		}},
-		"explicit-end": {typ: "bool", handler: func(value string) ([]yaml.Option, error) {
-			val := value == "true"
-			return []yaml.Option{yaml.WithExplicitEnd(val)}, nil
-		}},
-		"explicit": {typ: "multi", handler: func(value string) ([]yaml.Option, error) {
-			val := value == "true"
-			return []yaml.Option{yaml.WithExplicitStart(val), yaml.WithExplicitEnd(val)}, nil
-		}},
-		"flow-simple-coll": {typ: "bool", handler: func(value string) ([]yaml.Option, error) {
-			val := value == "true"
-			return []yaml.Option{yaml.WithFlowSimpleCollections(val)}, nil
-		}},
-		"known-fields": {typ: "bool", handler: func(value string) ([]yaml.Option, error) {
-			val := value == "true"
-			return []yaml.Option{yaml.WithKnownFields(val)}, nil
-		}},
-		"single-document": {typ: "bool", handler: func(value string) ([]yaml.Option, error) {
-			val := value == "true"
-			return []yaml.Option{yaml.WithSingleDocument(val)}, nil
-		}},
-		"single": {typ: "bool", handler: func(value string) ([]yaml.Option, error) {
-			val := value == "true"
-			return []yaml.Option{yaml.WithSingleDocument(val)}, nil
-		}},
-		"all-documents": {typ: "bool", handler: func(value string) ([]yaml.Option, error) {
-			val := value == "true"
-			return []yaml.Option{yaml.WithAllDocuments(val)}, nil
-		}},
-		"all": {typ: "bool", handler: func(value string) ([]yaml.Option, error) {
-			val := value == "true"
-			return []yaml.Option{yaml.WithAllDocuments(val)}, nil
-		}},
-		"stream-nodes": {typ: "bool", handler: func(value string) ([]yaml.Option, error) {
-			val := value == "true"
-			return []yaml.Option{yaml.WithStreamNodes(val)}, nil
-		}},
-		"stream": {typ: "bool", handler: func(value string) ([]yaml.Option, error) {
-			val := value == "true"
-			return []yaml.Option{yaml.WithStreamNodes(val)}, nil
-		}},
-	}
-}
-
-// parseOneOption parses a single option (name=value, name, no-name, or v2/v3/v4)
-func parseOneOption(s string) ([]yaml.Option, error) {
-	// Special case: help
-	if s == "help" || s == "?" {
-		printAvailableOptions()
-		os.Exit(0)
-	}
-
-	// Check for version presets first
-	if s == "v2" || s == "v3" || s == "v4" {
-		spec, ok := optionRegistry[s]
-		if !ok {
-			return nil, fmt.Errorf("unknown option: %s", s)
-		}
-		return spec.handler("")
-	}
-
-	// Check for "no-" prefix for boolean false
-	if len(s) > 3 && s[:3] == "no-" {
-		name := s[3:]
-		spec, ok := optionRegistry[name]
-		if !ok {
-			return nil, fmt.Errorf("unknown option: %s", name)
-		}
-		if spec.typ != "bool" && spec.typ != "multi" {
-			return nil, fmt.Errorf("option %s is not boolean, cannot use no- prefix", name)
-		}
-		return spec.handler("false")
-	}
-
-	// Check for "name=value" format
-	if name, value, found := strings.Cut(s, "="); found {
-		spec, ok := optionRegistry[name]
-		if !ok {
-			return nil, fmt.Errorf("unknown option: %s", name)
-		}
-		if spec.typ == "bool" || spec.typ == "multi" {
-			// For boolean options with explicit value
-			if value != "true" && value != "false" {
-				return nil, fmt.Errorf("option %s requires true or false value", name)
-			}
-		}
-		return spec.handler(value)
-	}
-
-	// Must be "name" alone (boolean true)
-	spec, ok := optionRegistry[s]
-	if !ok {
-		return nil, fmt.Errorf("unknown option: %s", s)
-	}
-	if spec.typ != "bool" && spec.typ != "multi" && spec.typ != "preset" {
-		return nil, fmt.Errorf("option %s requires a value (use %s=value)", s, s)
-	}
-	return spec.handler("true")
-}
-
-// parseOptionFlags parses comma-separated options string into individual options
-func parseOptionFlags(s string) ([]yaml.Option, error) {
-	parts := strings.Split(s, ",")
-	var opts []yaml.Option
-	for _, part := range parts {
-		trimmed := strings.TrimSpace(part)
-		if trimmed == "" {
-			continue
-		}
-		opt, err := parseOneOption(trimmed)
-		if err != nil {
-			return nil, err
-		}
-		opts = append(opts, opt...)
-	}
-	return opts, nil
-}
-
 // printAvailableOptions prints the list of available options for -o flag
 func printAvailableOptions() {
 	fmt.Print(`Available options for -o/--option:
@@ -308,73 +98,17 @@ Examples:
 `)
 }
 
-// buildOptions combines the selected configuration with runtime flags.
-// A runtime configuration replaces embedded defaults in their entirety.
-func buildOptions(configFile string, optionFlags []string, pluginSpecs ...string) ([]yaml.Option, error) {
-	opts := []yaml.Option{yaml.WithV4Defaults()}
-	configData := []byte(defaultConfig)
+// buildOptions loads native configuration before shared option parsing.
+func buildOptions(configFile string, flags []string, plugins ...string) ([]yaml.Option, error) {
+	data := []byte(defaultConfig)
 	if configFile != "" {
 		var err error
-		configData, err = os.ReadFile(configFile)
+		data, err = os.ReadFile(configFile)
 		if err != nil {
 			return nil, fmt.Errorf("failed to read config file: %w", err)
 		}
 	}
-	if len(pluginSpecs) > 0 {
-		// Replace each explicitly selected plugin's configuration with defaults.
-		// This also avoids selecting a configured YAML-parser plugin twice.
-		config := map[string]any{}
-		if len(configData) > 0 {
-			if err := yaml.Load(configData, &config); err != nil {
-				return nil, fmt.Errorf("failed to parse config: %w", err)
-			}
-		}
-		if config == nil {
-			config = map[string]any{}
-		}
-		plugins := map[string]any{}
-		if value, present := config["plugin"]; present {
-			var ok bool
-			plugins, ok = value.(map[string]any)
-			if !ok {
-				return nil, errors.New("plugin configuration must be a mapping")
-			}
-		}
-		for _, spec := range pluginSpecs {
-			entries, err := pluginconfig.Parse(spec)
-			if err != nil {
-				return nil, fmt.Errorf("invalid plugin configuration: %w", err)
-			}
-			entries, err = pluginconfig.Resolve(entries, ".")
-			if err != nil {
-				return nil, err
-			}
-			for api, value := range entries {
-				plugins[api] = value
-			}
-		}
-		config["plugin"] = plugins
-		var err error
-		configData, err = yaml.Dump(config)
-		if err != nil {
-			return nil, err
-		}
-	}
-	if len(configData) > 0 {
-		configOpts, err := yaml.OptsYAML(string(configData))
-		if err != nil {
-			return nil, fmt.Errorf("failed to parse config: %w", err)
-		}
-		opts = append(opts, configOpts)
-	}
-	for _, optStr := range optionFlags {
-		parsedOpts, err := parseOptionFlags(optStr)
-		if err != nil {
-			return nil, err
-		}
-		opts = append(opts, parsedOpts...)
-	}
-	return opts, nil
+	return processor.BuildOptions(data, flags, plugins...)
 }
 
 // main reads YAML from stdin, parses it, and outputs the node structure
@@ -384,8 +118,7 @@ func main() {
 
 	sessionFile := flag.String("session", "", "Open and save a named TUI session")
 
-	// Initialize option registry
-	initOptionRegistry()
+	// Register plugins compiled into this CLI
 	if err := registerCompiledPlugins(); err != nil {
 		log.Fatal(err)
 	}
@@ -552,13 +285,11 @@ func main() {
 			log.Fatal("--type requires -y, -j, or -J and cannot inspect tokens, events, or nodes")
 		}
 		var err error
-		destinationType, err = resolveType(*typeName)
+		destinationType, err = processor.ResolveType(*typeName)
 		if err != nil {
 			log.Fatal(err)
 		}
 	}
-
-	compact := !*longMode // compact is default, long mode negates it
 
 	// Validate flag combinations
 
@@ -649,235 +380,13 @@ func main() {
 		os.Exit(1)
 	}
 
-	inputData, err := io.ReadAll(input)
-	if err != nil {
-		log.Fatal("Failed to read input:", err)
+	if err := processor.Process(input, os.Stdout, processor.Request{
+		Formats: outputFormats, From: *fromStage, DestinationType: destinationType,
+		Long: *longMode, Unmarshal: unmarshalMode, Decode: decodeMode,
+		Marshal: marshalMode, Encode: encodeMode, Options: opts,
+	}); err != nil {
+		log.Fatal(err)
 	}
-	structured, err := detectStructuredInput(inputData, *fromStage)
-	if err != nil {
-		log.Fatal("Failed to read input stage:", err)
-	}
-	if destinationType != nil && structured.stage != stageYAML {
-		log.Fatal("--type requires YAML text input; use --from=yaml to force it")
-	}
-	// Replay the same input for each selected format in argument order.
-	if len(outputFormats) == 0 {
-		outputFormats = []string{""}
-	}
-	modes := map[string]*bool{
-		"yaml": yamlMode, "yaml-preserved": yamlPreserveMode,
-		"json": jsonMode, "json-pretty": jsonPrettyMode,
-		"tokens": tokenMode, "tokens-detailed": tokenProfuseMode,
-		"events": eventMode, "events-detailed": eventProfuseMode,
-		"nodes": nodeMode, "nodes-detailed": nodeProfuseMode,
-	}
-	for index, format := range outputFormats {
-		if index > 0 {
-			fmt.Println()
-		}
-		if format != "" {
-			for name, selected := range modes {
-				*selected = name == format
-			}
-		}
-		if structured.stage != stageYAML {
-			var target stageKind
-			var profuse bool
-			switch {
-			case *tokenMode, *tokenProfuseMode:
-				target, profuse = stageToken, *tokenProfuseMode
-			case *eventMode, *eventProfuseMode:
-				target, profuse = stageEvent, *eventProfuseMode
-			case *nodeMode, *nodeProfuseMode:
-				target, profuse = stageNode, *nodeProfuseMode
-			case *yamlMode, *yamlPreserveMode:
-				target = stageYAML
-			case *jsonMode, *jsonPrettyMode:
-				log.Fatal("JSON output is only supported for YAML text input")
-			case *longMode:
-				target = stageNode
-			default:
-				log.Fatal("No output stage specified")
-			}
-			if err := processStructuredInput(structured, target, profuse,
-				compact, *yamlPreserveMode, opts); err != nil {
-				log.Fatal("Failed to process structured input:", err)
-			}
-			continue
-		}
-		input = bytes.NewReader(inputData)
-
-		// Process YAML input
-		if *eventMode {
-			// Use event formatting mode (compact by default)
-			if err := ProcessEvents(input, false, compact, unmarshalMode, opts...); err != nil {
-				log.Fatal("Failed to process events:", err)
-			}
-		} else if *eventProfuseMode {
-			// Use event formatting mode with profuse output
-			if err := ProcessEvents(input, true, compact, unmarshalMode, opts...); err != nil {
-				log.Fatal("Failed to process events:", err)
-			}
-		} else if *tokenMode {
-			// Use token formatting mode (compact by default)
-			if err := ProcessTokens(
-				input, false, compact, unmarshalMode, opts...); err != nil {
-				log.Fatal("Failed to process tokens:", err)
-			}
-		} else if *tokenProfuseMode {
-			// Use token formatting mode with profuse output
-			if err := ProcessTokens(
-				input, true, compact, unmarshalMode, opts...); err != nil {
-				log.Fatal("Failed to process tokens:", err)
-			}
-		} else if *jsonMode {
-			// Use JSON formatting mode (compact by default)
-			if err := ProcessJSON(destinationType, input, false, unmarshalMode, decodeMode, opts...); err != nil {
-				log.Fatal("Failed to process JSON:", err)
-			}
-		} else if *jsonPrettyMode {
-			// Use pretty JSON formatting mode
-			if err := ProcessJSON(destinationType, input, true, unmarshalMode, decodeMode, opts...); err != nil {
-				log.Fatal("Failed to process JSON:", err)
-			}
-		} else if *yamlMode {
-			// Use YAML formatting mode (clean by default)
-			if err := ProcessYAML(destinationType, input, false, unmarshalMode, decodeMode, marshalMode, encodeMode, opts); err != nil {
-				log.Fatal("Failed to process YAML:", err)
-			}
-		} else if *yamlPreserveMode {
-			// Use YAML formatting mode with preserve
-			if err := ProcessYAML(destinationType, input, true, unmarshalMode, decodeMode, marshalMode, encodeMode, opts); err != nil {
-				log.Fatal("Failed to process YAML:", err)
-			}
-		} else {
-			// Use node formatting mode (default)
-			profuse := *nodeProfuseMode
-			if unmarshalMode {
-				// Use Unmarshal mode
-				if err := ProcessNodeUnmarshal(input, profuse); err != nil {
-					log.Fatal("Failed to process YAML node:", err)
-				}
-			} else {
-				// Use Loader mode with options
-				loader, err := yaml.NewLoader(input, opts...)
-				if err != nil {
-					log.Fatal("Failed to create loader:", err)
-				}
-
-				// Collect all documents
-				var docs []any
-
-				for {
-					var node yaml.Node
-					err := loader.Load(&node)
-					if errors.Is(err, io.EOF) {
-						break
-					}
-					if err != nil {
-						log.Fatal("Failed to load YAML node:", err)
-					}
-
-					var info any
-					if profuse {
-						info = FormatNode(node, profuse)
-					} else {
-						info = FormatNodeCompact(node)
-					}
-					docs = append(docs, info)
-				}
-
-				// Output as sequence if multiple documents, otherwise output single document
-				var output any
-				if len(docs) == 1 {
-					output = docs[0]
-				} else {
-					output = docs
-				}
-
-				// Use dumper for output
-				var buf bytes.Buffer
-				enc, err := yaml.NewDumper(&buf)
-				if err != nil {
-					log.Fatal("Failed to create dumper:", err)
-				}
-				if err := enc.Dump(output); err != nil {
-					log.Fatal("Failed to dump node info:", err)
-				}
-				if err := enc.Close(); err != nil {
-					log.Fatal("Failed to close dumper:", err)
-				}
-				fmt.Print(buf.String())
-			}
-		}
-	}
-}
-
-// ProcessNodeUnmarshal reads YAML from reader using Unmarshal and outputs node structure
-func ProcessNodeUnmarshal(reader io.Reader, profuse bool) error {
-	// Read all input from reader
-	input, err := io.ReadAll(reader)
-	if err != nil {
-		return fmt.Errorf("failed to read input: %w", err)
-	}
-
-	// Split input into documents
-	documents := bytes.Split(input, []byte("---"))
-
-	// Collect all documents
-	var docs []any
-
-	for _, doc := range documents {
-		// Skip empty documents
-		if len(bytes.TrimSpace(doc)) == 0 {
-			continue
-		}
-
-		// For unmarshal mode, use any first to avoid preserving comments
-		var data any
-		if err := yaml.Load(doc, &data); err != nil {
-			return fmt.Errorf("failed to load YAML: %w", err)
-		}
-
-		// Convert to yaml.Node for node processing
-		var node yaml.Node
-		if err := yaml.Load(doc, &node); err != nil {
-			return fmt.Errorf("failed to load YAML to node: %w", err)
-		}
-
-		var info any
-		if profuse {
-			info = FormatNode(node, profuse)
-		} else {
-			info = FormatNodeCompact(node)
-		}
-		docs = append(docs, info)
-	}
-
-	// Output as sequence if multiple documents, otherwise output single document
-	var output any
-	if len(docs) == 1 {
-		output = docs[0]
-	} else {
-		output = docs
-	}
-
-	// Use dumper for output
-	var buf bytes.Buffer
-	enc, err := yaml.NewDumper(&buf)
-	if err != nil {
-		return fmt.Errorf("failed to create dumper: %w", err)
-	}
-	if err := enc.Dump(output); err != nil {
-		enc.Close()
-		return fmt.Errorf("failed to dump node info: %w", err)
-	}
-	if err := enc.Close(); err != nil {
-		return fmt.Errorf("failed to close dumper: %w", err)
-	}
-	fmt.Print(buf.String())
-
-	return nil
 }
 
 // printHelp displays the help information for the program

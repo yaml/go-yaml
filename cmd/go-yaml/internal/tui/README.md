@@ -378,3 +378,14 @@ Plugin exports use `plugins:`; bare plugin mappings remain supported for reading
 These reusable settings files are separate from complete TUI sessions.
 The core library's `yaml.OptsYAML` and CLI build options use singular `plugin:`;
 TUI sessions and shared settings files use plural `plugins:`.
+
+## Browser version
+
+`make cli-serve` runs this workbench locally in a browser using Go WebAssembly.
+`make cli-publish` deploys the static build through the `gh-pages` branch.
+The same Go pane model, rendering, plugin controls, and session YAML serve both
+terminal and browser interfaces.
+The browser provides a Vim-style editor, session import/export, and toolbar icon
+buttons for shortcuts reserved by the browser.
+See [the browser guide](../../web/README.md) for build commands, publishing,
+clipboard behavior, and filesystem/environment limitations.

@@ -483,6 +483,7 @@ func (m *tuiModel) View() (view string) {
 
 // StartOptions selects the session file and records the running CLI version.
 type StartOptions struct {
+	Browser         *BrowserHost
 	Session         string
 	DefaultInput    bool
 	Version         string

@@ -28,6 +28,9 @@ func (w *workbench) resolvePlugins(slot int) (map[string]any, error) {
 	switch source := o.Plugin.(type) {
 	case nil:
 	case string:
+		if w.host != nil {
+			return nil, errors.New("plugin file references are unavailable in the browser; import settings instead")
+		}
 		path := w.pluginPath(source)
 		base = filepath.Dir(path)
 		data, e := os.ReadFile(path)
@@ -42,6 +45,11 @@ func (w *workbench) resolvePlugins(slot int) (map[string]any, error) {
 		mapping = source
 	default:
 		return nil, errors.New("plugin must be a mapping or filename")
+	}
+	if w.host != nil {
+		if _, ok := mapping["import"]; ok {
+			return nil, errors.New("plugin imports are unavailable in the browser; inline the configuration")
+		}
 	}
 	mapping, err = pluginconfig.Resolve(mapping, base)
 	if err != nil {

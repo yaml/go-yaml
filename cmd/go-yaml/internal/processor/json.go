@@ -1,35 +1,34 @@
 // Copyright 2025 The go-yaml Project Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-// Package main provides YAML to JSON conversion utilities for the go-yaml tool.
+// Package processor provides YAML to JSON conversion utilities for the go-yaml tool.
 
-package main
+package processor
 
 import (
 	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 	"reflect"
 
 	"go.yaml.in/yaml/v4"
 )
 
 // ProcessJSON reads YAML from reader and outputs JSON encoding
-func ProcessJSON(destinationType reflect.Type, reader io.Reader, pretty, unmarshalMode, decodeMode bool, opts ...yaml.Option) error {
+func ProcessJSON(outputWriter io.Writer, destinationType reflect.Type, reader io.Reader, pretty, unmarshalMode, decodeMode bool, opts ...yaml.Option) error {
 	if unmarshalMode {
-		return processJSONUnmarshal(destinationType, reader, pretty)
+		return processJSONUnmarshal(outputWriter, destinationType, reader, pretty)
 	}
 	if decodeMode {
-		return processJSONDecode(destinationType, reader, pretty, nil) // Decode API doesn't support options
+		return processJSONDecode(outputWriter, destinationType, reader, pretty, nil) // Decode API doesn't support options
 	}
 	// Default: use Load API with options
-	return processJSONLoad(destinationType, reader, pretty, opts...)
+	return processJSONLoad(outputWriter, destinationType, reader, pretty, opts...)
 }
 
 // processJSONLoad uses Loader.Load for YAML processing with options
-func processJSONLoad(destinationType reflect.Type, reader io.Reader, pretty bool, opts ...yaml.Option) error {
+func processJSONLoad(outputWriter io.Writer, destinationType reflect.Type, reader io.Reader, pretty bool, opts ...yaml.Option) error {
 	loader, err := yaml.NewLoader(reader, opts...)
 	if err != nil {
 		return fmt.Errorf("failed to create loader: %w", err)
@@ -47,7 +46,7 @@ func processJSONLoad(destinationType reflect.Type, reader io.Reader, pretty bool
 		}
 
 		// Encode as JSON
-		encoder := json.NewEncoder(os.Stdout)
+		encoder := json.NewEncoder(outputWriter)
 		if pretty {
 			encoder.SetIndent("", "  ")
 		}
@@ -60,7 +59,7 @@ func processJSONLoad(destinationType reflect.Type, reader io.Reader, pretty bool
 }
 
 // processJSONDecode uses classic Decoder.Decode for YAML processing (no options support)
-func processJSONDecode(destinationType reflect.Type, reader io.Reader, pretty bool, opts ...yaml.Option) error {
+func processJSONDecode(outputWriter io.Writer, destinationType reflect.Type, reader io.Reader, pretty bool, opts ...yaml.Option) error {
 	decoder := yaml.NewDecoder(reader)
 
 	for {
@@ -75,7 +74,7 @@ func processJSONDecode(destinationType reflect.Type, reader io.Reader, pretty bo
 		}
 
 		// Encode as JSON
-		encoder := json.NewEncoder(os.Stdout)
+		encoder := json.NewEncoder(outputWriter)
 		if pretty {
 			encoder.SetIndent("", "  ")
 		}
@@ -88,7 +87,7 @@ func processJSONDecode(destinationType reflect.Type, reader io.Reader, pretty bo
 }
 
 // processJSONUnmarshal uses yaml.Unmarshal for YAML processing
-func processJSONUnmarshal(destinationType reflect.Type, reader io.Reader, pretty bool) error {
+func processJSONUnmarshal(outputWriter io.Writer, destinationType reflect.Type, reader io.Reader, pretty bool) error {
 	// Read all input from reader
 	input, err := io.ReadAll(reader)
 	if err != nil {
@@ -118,7 +117,7 @@ func processJSONUnmarshal(destinationType reflect.Type, reader io.Reader, pretty
 		}
 
 		// Encode as JSON
-		encoder := json.NewEncoder(os.Stdout)
+		encoder := json.NewEncoder(outputWriter)
 		if pretty {
 			encoder.SetIndent("", "  ")
 		}

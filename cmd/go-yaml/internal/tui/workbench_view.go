@@ -36,12 +36,34 @@ func chooseGridColumns(width, height, count, reserved int) int {
 	return best
 }
 
+func (w *workbench) phoneLayout() bool {
+	if w.host != nil && w.host.PhoneOrientation != nil {
+		return w.host.PhoneOrientation() != ""
+	}
+	return w.host != nil && w.width <= 60 && w.height*2 > w.width
+}
+
 func (w *workbench) geometry() {
 	r := tuiRect{0, 1, maxTUI(1, w.width), maxTUI(1, w.height-3)}
 	w.sideRect = tuiRect{}
 	w.inputRect = tuiRect{}
 	for i := range w.panes {
 		w.panes[i].rect = tuiRect{}
+	}
+	if w.phoneLayout() {
+		w.single = false
+		if w.sidebar != "" {
+			w.sideRect = r
+		} else {
+			w.inputRect = tuiRect{r.x, r.y, r.w, r.h / 2}
+			w.panes[w.active].rect = tuiRect{r.x, r.y + r.h/2, r.w, r.h - r.h/2}
+			if w.host.PhoneOrientation != nil && w.host.PhoneOrientation() == "landscape" {
+				w.inputRect = tuiRect{r.x, r.y, r.w / 2, r.h}
+				w.panes[w.active].rect = tuiRect{r.x + r.w/2, r.y, r.w - r.w/2, r.h}
+			}
+		}
+		w.resizePaneViews()
+		return
 	}
 	if w.maximized {
 		w.single = true
@@ -175,7 +197,7 @@ func workButton(label string, focused bool) string {
 
 func (w *workbench) sideRows() []string {
 	if w.sidebar == "help" {
-		return strings.Split("Shortcut keys:\n  Ctrl-C — twice to quit\n  Ctrl-G — give focused output to input\n  Ctrl-H — help pane\n  Ctrl-L — clear and focus input pane\n  Ctrl-N — next layout configuration\n  Ctrl-O — option settings pane\n  Ctrl-P + 0   — focus INPUT pane\n  Ctrl-P + 1…6 — focus OUTPUT-# pane\n  Ctrl-Q — save and quit\n  Ctrl-R — run all visible outputs\n  Ctrl-S — show CLI command for active output\n  Ctrl-T — insert a hard tab in input\n  Ctrl-V — open pane in editor (default vim)\n  Ctrl-X — toggle max view for current pane\n  Ctrl-Z — suspend (fg to resume)\n\nTab / Shift-Tab — next / previous control\nEnter / Space — activate control\nPgUp / PgDown — scroll current pane\nEsc — close menu or pane\n\nEach output has its own format and options.\nRemoved panes lose their settings.\nHold Shift to select text in most terminals.", "\n")
+		return w.browserHelp(strings.Split("Shortcut keys:\n  Ctrl-C — twice to quit\n  Ctrl-G — give focused output to input\n  Ctrl-H — help pane\n  Ctrl-L — clear and focus input pane\n  Ctrl-N — next layout configuration\n  Ctrl-O — option settings pane\n  Ctrl-P + 0   — focus INPUT pane\n  Ctrl-P + 1…6 — focus OUTPUT-# pane\n  Ctrl-Q — save and quit\n  Ctrl-R — run all visible outputs\n  Ctrl-S — show CLI command for active output\n  Ctrl-T — insert a hard tab in input\n  Ctrl-V — open pane in editor (default vim)\n  Ctrl-X — toggle max view for current pane\n  Ctrl-Z — suspend (fg to resume)\n\nTab / Shift-Tab — next / previous control\nEnter / Space — activate control\nPgUp / PgDown — scroll current pane\nEsc — close menu or pane\n\nEach output has its own format and options.\nRemoved panes lose their settings.\nHold Shift to select text in most terminals.", "\n"))
 	}
 	if w.sidebar == "global" {
 		live := "[-]"
@@ -188,6 +210,9 @@ func (w *workbench) sideRows() []string {
 			mouse = "[+]"
 		}
 		rows := []string{live + " Live run", mouse + " Mouse support", fmt.Sprintf("[Output panes: %d ▾]", w.settings.Count), "[Layout: " + tuiLayouts[layout] + " ▾]", "[Full Reset]"}
+		if w.host != nil {
+			rows = rows[2:]
+		}
 		for i := range rows {
 			prefix := "  "
 			if i == w.globalRow {
@@ -195,7 +220,7 @@ func (w *workbench) sideRows() []string {
 			}
 			rows[i] = prefix + workButton(rows[i], w.focus.kind == "side" && i == w.globalRow)
 		}
-		return append(rows, "", "Ctrl-V: Edit options in Vim", "Esc: Close options pane")
+		return append(rows, "", w.optionsEditorHint(), "Esc: Close options pane")
 	}
 	e := w.panes[w.active].editor
 	rows := strings.Split(e.controlView(), "\n")[:len(tuiBooleans)+4]
@@ -217,7 +242,7 @@ func (w *workbench) sideRows() []string {
 		prefix = "› "
 	}
 	rows = append(rows, "", prefix+workButton("[Reset Output Options]", false))
-	return append(rows, "", "[+] true  [-] false [ ] default", "Ctrl-V: Edit options in Vim", "Esc: Close options pane")
+	return append(rows, "", "[+] true  [-] false [ ] default", w.optionsEditorHint(), "Esc: Close options pane")
 }
 
 func (w *workbench) menuRect() tuiRect {
@@ -229,9 +254,15 @@ func (w *workbench) menuRect() tuiRect {
 		row = w.outputControlRow(w.panes[w.active].editor.controls.selected)
 	}
 	anchorY := w.sideRect.y + 2 + row - w.scroll
-	if w.menu == "format" {
+	if w.menu == "format" || w.menu == "output-select" {
 		r := w.panes[w.active].rect
 		x, anchorY = r.x+10, r.y+1
+		if w.phoneLayout() {
+			x += 4
+		}
+		if w.menu == "output-select" {
+			x = r.x + 1
+		}
 	}
 	y := anchorY + 1
 	// Prefer below the button, then above it if the menu will not fit.
@@ -313,7 +344,11 @@ func (w *workbench) View() string {
 		p := &w.panes[i]
 		label := "[" + tuiModeNames[p.editor.controls.mode] + " ▾]"
 		body := paneScrollbar(p.view.View(), p.rect.w-2, p.rect.h-3, p.view.YOffset, p.view.TotalLineCount())
-		title := fmt.Sprintf("OUTPUT-%d ", i+1) + workButton(label, w.focus == (workFocus{"format", i})) + " " + workButton("[Options]", w.focus == (workFocus{"pane-config", i}))
+		name := fmt.Sprintf("OUTPUT-%d ", i+1)
+		if w.phoneLayout() {
+			name = workButton(fmt.Sprintf("[OUTPUT-%d ▾]", i+1), w.focus == (workFocus{"output", i})) + " "
+		}
+		title := name + workButton(label, w.focus == (workFocus{"format", i})) + " " + workButton("[Options]", w.focus == (workFocus{"pane-config", i}))
 		frame(p.rect, title, body, w.active == i && w.focus.kind != "input" && w.focus.kind != "side")
 	}
 	if w.sideRect.w > 0 {
@@ -341,6 +376,10 @@ func (w *workbench) View() string {
 		}
 		if w.sidebar == "help" {
 			title = "HELP"
+		}
+		if w.phoneLayout() {
+			title = ansi.Truncate(title, maxTUI(0, w.sideRect.w-10), "")
+			title += strings.Repeat(" ", maxTUI(0, w.sideRect.w-9-ansi.StringWidth(title))) + workButton("[Close]", false)
 		}
 		frame(w.sideRect, title, paneScrollbar(strings.Join(rows[w.scroll:minTUI(len(rows), w.scroll+height)], "\n"), w.sideRect.w-2, height, w.scroll, len(rows)), w.focus.kind == "side")
 	}
@@ -452,11 +491,17 @@ func (w *workbench) mouse(v tea.MouseMsg) tea.Cmd {
 		}
 		return nil
 	}
+	if w.phoneLayout() && w.sidebar != "" && v.Y == w.sideRect.y+1 && v.X >= w.sideRect.x+w.sideRect.w-8 && v.X < w.sideRect.x+w.sideRect.w-1 {
+		w.sidebar = ""
+		w.setFocus(workFocus{"output", w.active})
+		w.geometry()
+		return nil
+	}
 	if w.sideRect.contains(v.X, v.Y) {
 		w.setFocus(workFocus{kind: "side"})
 		w.sideScrollManual = false
 		row := v.Y - w.sideRect.y - 2 + w.scroll
-		if w.sidebar == "global" && row >= 0 && row < 5 {
+		if w.sidebar == "global" && row >= 0 && row < w.globalRowCount() {
 			w.globalRow = row
 			return w.activateSide()
 		}
@@ -489,6 +534,14 @@ func (w *workbench) mouse(v tea.MouseMsg) tea.Cmd {
 		if v.Y == p.rect.y+1 {
 			width := ansi.StringWidth("[" + tuiModeNames[p.editor.controls.mode] + " ▾]")
 			x := v.X - p.rect.x - 10
+			if w.phoneLayout() {
+				if v.X >= p.rect.x+1 && v.X < p.rect.x+13 {
+					w.menu = "output-select"
+					w.choice = w.active
+					return nil
+				}
+				x -= 4
+			}
 			if x >= 0 && x < width {
 				w.menu = "format"
 				w.choice = p.editor.controls.mode
@@ -548,4 +601,11 @@ func (w *workbench) outputControlRow(index int) int {
 		row++
 	}
 	return row
+}
+
+func (w *workbench) optionsEditorHint() string {
+	if w.host != nil {
+		return "Pencil button: Edit options"
+	}
+	return "Ctrl-V: Edit options in Vim"
 }

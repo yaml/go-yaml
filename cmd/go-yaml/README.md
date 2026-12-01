@@ -403,3 +403,11 @@ with a top-level `plugins:` mapping; other sections are ignored.
 Relative imports resolve from the working directory for CLI arguments and from
 the containing file's directory for nested imports.
 Entries alongside `import` override imported entries for the same API.
+
+## Browser workbench
+
+From a source checkout, run `make cli-serve` and open `http://localhost:8000`.
+The browser version runs the shared TUI and YAML processing locally through
+WebAssembly, with a Vim-style editor and session YAML import/export.
+Run `make cli-publish` to publish the static build through the `gh-pages` branch.
+See [the browser guide](web/README.md) for configuration, publishing, and tests.
