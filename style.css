@@ -50,3 +50,7 @@ footer { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .5rem
   #help-dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; }
   .help-content { max-height: calc(100dvh - 76px); }
 }
+
+#repository-link { position: fixed; z-index: 1; color: transparent; cursor: pointer; }
+#repository-link:hover { border-bottom: 1px solid #00d7ff; }
+#repository-link:focus-visible { outline: 2px solid #00d7ff; }

@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>go-yaml CLI</title>
-  <link rel="stylesheet" href="./app.css">
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./app.css?v=88a3efdcf11987d18956">
+  <link rel="stylesheet" href="./style.css?v=88a3efdcf11987d18956">
 </head>
 <body>
   <header>
@@ -24,6 +24,8 @@
     <span id="status" role="status">Loading CLI...</span>
   </header>
   <main id="terminal" aria-label="YAML CLI"></main>
+  <a id="repository-link" target="_blank" rel="noopener noreferrer"
+    aria-label="go-yaml repository" title="Open go-yaml repository" hidden>go-yaml</a>
   <dialog id="help-dialog" aria-labelledby="help-title">
     <div class="help-heading">
       <h2 id="help-title">go-yaml Broswer CLI Guide</h2>
@@ -171,7 +173,18 @@ make cli
     <footer><button id="file-new">New file</button><button id="file-cancel">Cancel</button></footer>
     <p id="file-error" role="alert"></p>
   </dialog>
-  <script src="./wasm_exec.js"></script>
-  <script type="module" src="./app.js"></script>
+  <script>
+    window.addEventListener('error', event => {
+      const status = document.getElementById('status');
+      if (status) status.textContent = 'Unable to start CLI: ' +
+        (event.message || 'a required asset failed to load. Please reload.');
+    }, true);
+    window.addEventListener('unhandledrejection', event => {
+      const status = document.getElementById('status');
+      if (status) status.textContent = 'Unable to start CLI: ' + String(event.reason);
+    });
+  </script>
+  <script src="./wasm_exec.js?v=88a3efdcf11987d18956"></script>
+  <script type="module" src="./app.js?v=88a3efdcf11987d18956"></script>
 </body>
 </html>
