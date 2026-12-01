@@ -55,3 +55,16 @@ footer { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .5rem
 
 .cm-hardTab { position: relative; }
 .cm-hardTab::before { content: "⟶"; position: absolute; left: 0; pointer-events: none; color: #a899a4; }
+
+/* Mobile keyboards must not pan toward xterm's off-screen terminal cursor. */
+@media (pointer: coarse) {
+  .xterm .xterm-helper-textarea {
+    position: fixed !important;
+    top: var(--terminal-input-top, 0px) !important;
+    left: var(--terminal-input-left, 0px) !important;
+    width: 1px !important;
+    height: 16px !important;
+    line-height: 16px !important;
+    font-size: 16px !important;
+  }
+}
