@@ -393,7 +393,7 @@ func (m *tuiModel) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 			return m, m.run()
 		case "tab", "shift+tab":
 			return m, m.navigate(key == "shift+tab")
-		case tuiEditKey:
+		case tuiPaneEditKey:
 			if m.focus == 1 || m.focus >= configButton || m.helpVisible && m.focus == 2 {
 				return m, nil
 			}

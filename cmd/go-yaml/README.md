@@ -371,6 +371,15 @@ Run `go-yaml` without arguments, or use `--tui`, for the interactive workbench.
 Compare up to six independently configured output panes with the same input.
 Open a saved session with `go-yaml --session=my-session.yaml`.
 
+Use Ctrl-P followed by 0 for Input or 1-6 for the matching output pane.
+Ctrl-G gives the focused output to Input, and Ctrl-T inserts a literal tab.
+Ctrl-V opens the focused pane in an editor.
+Text panes use `$VISUAL`, then `$EDITOR`, then `vim`; Options uses Vim.
+Ctrl-V anywhere in Options edits the session YAML, including each output's
+`plugins:` configuration.
+The Option settings and Plugin settings menus read, write, and copy settings;
+both can share a file with plugins under a top-level `plugins:` mapping.
+
 See the [full TUI guide](internal/tui/README.md) for controls, layouts,
 session files, personal defaults, and sharing bug reproductions.
 

@@ -8,7 +8,7 @@ import "strings"
 const (
 	tuiConfigKey   = "ctrl+o"
 	tuiHelpKey     = "ctrl+h"
-	tuiEditKey     = "ctrl+e"
+	tuiPaneEditKey = "ctrl+v"
 	tuiRunKey      = "ctrl+r"
 	tuiCommandKey  = "ctrl+s"
 	tuiLayoutKey   = "ctrl+n"
@@ -38,7 +38,6 @@ func tuiKeyLabel(key string) string {
 
 func tuiShortcutHelp(separator string) string {
 	bindings := []struct{ key, action string }{
-		{tuiEditKey, "external edit current pane"},
 		{tuiInsertKey, "give focused output to input"},
 		{tuiHelpKey, "help pane"},
 		{tuiClearKey, "clear and focus input"},
@@ -49,11 +48,12 @@ func tuiShortcutHelp(separator string) string {
 		{tuiRunKey, "run"},
 		{tuiCommandKey, "show CLI command"},
 		{tuiTabKey, "insert a hard tab in input"},
+		{tuiPaneEditKey, "open pane in editor (default vim)"},
 		{tuiSuspendKey, "suspend (fg to resume)"},
 	}
 	var labels []string
 	for _, binding := range bindings {
-		labels = append(labels, tuiKeyLabel(binding.key)+" "+binding.action)
+		labels = append(labels, tuiKeyLabel(binding.key)+" — "+binding.action)
 	}
 	return strings.Join(labels, separator)
 }

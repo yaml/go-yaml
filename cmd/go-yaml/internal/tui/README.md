@@ -55,27 +55,35 @@ Hold Shift while dragging to select terminal text in terminals that support it.
 
 | Shortcut | Action |
 | --- | --- |
-| Ctrl-P 0 | Focus Input |
-| Ctrl-P 1…6 | Focus the matching output pane |
 | Ctrl-C twice | Save and quit after confirmation |
-| Ctrl-E | Open the current pane in an external editor |
+| Ctrl-G | Replace Input with the focused output and focus Input |
 | Ctrl-H | Toggle Help |
 | Ctrl-L | Clear Input and focus it |
-| Ctrl-N | Change layout |
+| Ctrl-N | Next layout configuration |
 | Ctrl-O | Toggle the current output’s Options, or global Options elsewhere |
-| Ctrl-G | Replace Input with the focused output and focus Input |
+| Ctrl-P 0 | Focus Input |
+| Ctrl-P 1…6 | Focus the matching output pane |
 | Ctrl-Q | Save and quit |
 | Ctrl-R | Run all visible outputs |
 | Ctrl-S | Show and copy the active output's CLI command |
 | Ctrl-T | Insert a hard tab at the Input cursor |
+| Ctrl-V | Open the focused pane in an editor (default `vim`) |
 | Ctrl-X | Maximize or restore the current pane |
 | Ctrl-Z | Suspend to the shell; use `fg` to resume |
 | Esc | Close a dropdown or auxiliary pane |
+
+Press Ctrl-P, release it, then press 0 for Input or 1–6 for an output.
+Escape cancels pane selection; other keys cancel and keep their usual behavior.
+Help and Options do not count as numbered panes.
+Shortcuts for outputs that are not open do nothing.
 
 Some terminals encode Backspace as Ctrl-H, which opens Help too.
 Ctrl-G replaces Input with the complete raw output, including when empty.
 This follows normal input editing behavior: live mode reruns outputs, while
 manual mode marks them stale until Ctrl-R.
+Tabs display as `⟶ ` in Input and output panes, using two terminal columns.
+Saved input, output, and Ctrl-G copies retain literal tab characters.
+Ctrl-T inserts one literal tab at the Input cursor.
 The Input header's Clear button clears the input.
 Output headers contain the pane number, format selector, and Options button.
 The last active output remains the command target while Input or Help has focus.
@@ -99,11 +107,11 @@ Options and Help normally occupy a separate sidebar.
 Ctrl-X temporarily maximizes the current pane, including Options or Help,
 without changing the saved layout.
 Ctrl-X again or Esc restores the layout.
-Shift-Tab can switch panes while maximized.
-They replace each other rather than opening multiple sidebars.
+Tab and Shift-Tab can switch panes while maximized.
+Options and Help replace each other rather than opening multiple sidebars.
 Output Options follows the active output; global Options remains global.
 When the requested arrangement cannot fit, only the active workspace pane is
-shown; Shift-Tab still reaches the other panes.
+shown; Tab and Shift-Tab still reach the other panes.
 Older sessions using the removed Focus layout load as Grid.
 Columns keeps all panes visible as long as their borders and content can fit.
 
@@ -132,6 +140,14 @@ Options unsupported by a selected processing mode retain ordinary CLI behavior.
 Advanced CLI arguments can be stored in a pane's `args` sequence.
 They must not include an input filename or TUI/session launch flags.
 
+**Option settings ▾** at the end of the Options section reads or writes option settings
+and copies them to another output or all outputs.
+It transfers version defaults, boolean options, indent, and line width.
+Output format, plugin settings, and output text remain unchanged.
+Files use a YAML mapping with the same option keys as the session file.
+Relative filenames use the session directory, and overwriting requires confirmation.
+
+
 Reset Output Options restores defaults for that output and reruns it.
 Full Reset restores the two default outputs, live processing, Grid layout,
 and the built-in example input.
@@ -153,6 +169,11 @@ Loading a different version's session does not switch library versions.
 Configuration fields are flat within each pane.
 Pane 1 contains explanatory comments and blank lines between options;
 later panes use the same keys without repeated comments.
+Each output stores `plugins:` immediately before its cached `output:`.
+With no plugins configured, it contains `plugins: {}`.
+OUTPUT-1 includes a single plugin documentation link above that mapping.
+Legacy singular `plugin:` entries are read and rewritten as `plugins:` on save;
+entries containing both spellings are rejected.
 Input and cached output use literal scalars when possible.
 Escaped or binary scalars preserve bytes that literal YAML cannot represent.
 Saved results appear immediately on opening; Live run refreshes them when enabled.
@@ -181,16 +202,23 @@ committed deliberately.
 
 ## External editing and sharing
 
-Ctrl-E in Input uses `$VISUAL`, then `$EDITOR`, then vi, on a temporary raw-input
+Ctrl-V opens the focused pane in an editor.
+It replaces the input editor's Ctrl-V clipboard-paste binding.
+Terminal paste, such as Ctrl-Shift-V in GNOME Terminal, still works.
+Dropdowns and prompts retain their own key handling.
+
+Ctrl-V in Input uses `$VISUAL`, then `$EDITOR`, then vim, on a temporary raw-input
 file and imports the edited bytes afterward.
-Ctrl-E in an output pane opens a temporary copy of its complete output using
-the same editor preference.
+Ctrl-V in an output pane opens a temporary copy of its complete output using
+`$VISUAL`, then `$EDITOR`, then vim.
 Changes saved in the editor are discarded on return and do not affect input,
 cached output, options, or processing.
-Ctrl-E in Help opens the complete help text in a temporary file.
+Ctrl-V in Help opens the complete help text in a temporary file.
 Edits are discarded on return, as with output panes.
-Ctrl-E in Options opens the active session file in Vim, positioned at the selected
-output entry when editing output configuration.
+Ctrl-V anywhere in Options opens the active session file in Vim, positioned at
+the selected output entry when editing output configuration.
+This includes plugin controls and both settings menus.
+Edit plugin configuration in that output's `plugins:` mapping.
 Background saves pause during session editing.
 Invalid edits offer re-edit or discard; discard restores the last valid state.
 Editing cached output alone does not trigger processing.
@@ -214,43 +242,78 @@ Clipboard errors leave the command visible for manual copying.
 
 ## Plugins
 
-Each output's Options pane has a separate Plugins section after Options.
-Reset Output Options appears below the plugin controls.
-**Plugin settings ▾** at the end of the Plugins section
-copies another output's resolved plugin settings as an independent inline map.
-Choose `copy to OUTPUT-N` to copy to that pane, or `copy to all OUTPUTs` to copy the
-current pane's plugin settings to every other visible output and rerun them.
-Other output options remain unchanged.
-Only implementations linked into the current executable are selectable.
-Press Space or Enter on a plugin's `[-]` / `[+]` control to toggle it.
-Enabling a plugin reveals its implementation and settings controls.
-Disabling it hides those controls and applies that API's disabling behavior.
-Plugins without a pane override display `[-]`; base CLI settings still apply
-until an explicit override is selected.
-Disabling Alias-Data rejects aliases, while disabling Loader-Limits retains
-the core safety limits.
+Each output's Options pane has a Plugins section after Options.
+The **Plugin settings ▾** selector is at the end of that section, followed by
+Reset Output Options.
+Only implementations linked into the executable are selectable.
+An Implementation selector appears only when more than one is available.
 
-Selectors cover implementations and built-in enum settings.
-Editable limits accept an integer, `default` (omit the setting), or
-`unlimited` (YAML null).
+Press Space or Enter on a plugin's `[-]` / `[+]` control to toggle its override.
+Enabling it reveals applicable settings.
+Turning it off removes its entry from the session instead of storing `false`.
+Base configuration from embedded defaults or `-C` then applies for that API.
+To request explicit disabling behavior, set the plugin to `false` in the session
+YAML with Ctrl-V.
+For example, explicit `alias-data: false` rejects aliases; explicit
+`loader-limits: false` retains the core safety limits.
+
+Dropdowns distinguish inheritance from explicit values:
+
+```text
+formatter: ▾
+Select:
+› default (v4)
+  v4
+  v3
+```
+
+Selecting default removes the field override and leaves its displayed value blank.
+Selecting `v4` stores and displays it explicitly, even though it is the default.
+Default labels reflect dependent settings, such as tab-indent's load mode.
+Editable limits accept an integer, `default` (omit), or `unlimited` (YAML null).
 Alias-Data file paths use a text field.
-Use **Ctrl-E** anywhere in Options to edit the session YAML at the active output.
-Edit its `plugins:` mapping for custom settings, alias data/environment mappings,
-or settings not represented by forms.
-Unknown settings survive edits to other fields.
+
+Controls appear only when applicable:
+
+- Error-format `position` appears for v4, including the default formatter.
+- Tab-indent `auto` scope appears only when the effective load style is `auto`.
+  An explicit `load` overrides the mode's load default.
+- Custom implementations do not receive built-in implementation controls.
+
+Tab-indent retains a saved auto-detection scope while that control is hidden.
+Switching the error formatter replaces its formatter-specific configuration.
+Editing a hidden field cannot silently switch the formatter or mode.
 Every control change reruns the affected output, even with Live run disabled.
 
-The session always includes `plugins: {}` when no overrides are configured.
-OUTPUT-1 includes a link to the plugin configuration documentation.
-An empty or comments-only file means no overrides, just like `{}`.
-Imports accept either a direct plugin mapping or a CLI configuration with a
-`plugins:` mapping; other CLI configuration keys are ignored.
-Relative import paths resolve against the session directory, and nested imports
-resolve against their containing file's directory.
-Local entries replace imported settings for the same plugin API.
-Imports are reread on each run, and import cycles are rejected.
+Use Ctrl-V anywhere in Options to edit the session YAML, including plugin
+settings not represented by controls.
+Alias-Data supports `data` mappings and `env` selectors there:
 
-Sessions can store an inline mapping or a filename:
+```yaml
+plugins:
+  alias-data:
+    env: [HOME, USER]
+```
+
+Other `env` values include `true` for all environment variables, `false` for none,
+a single variable name, or a wildcard string such as `APP_*`.
+Environment values are read during processing; the session stores the selector.
+Existing custom fields survive changes to other controls.
+
+### Plugin settings files and copying
+
+The Plugin settings menu lists `read from file`, `write to file`, each other
+visible output as `copy to OUTPUT-N`, then `copy to all OUTPUTs`.
+Copy actions appear only with multiple outputs.
+They copy the active output's resolved settings as independent inline mappings
+and rerun the destination outputs, preserving their other options and formats.
+
+Read copies resolved settings into the active output for editing in the session.
+Write exports resolved settings under `plugins:` and asks before overwriting.
+Relative filenames resolve against the session directory.
+Both settings menus can use the same file, as described below.
+
+Sessions can also reference a plugin file directly:
 
 ```yaml
 outputs:
@@ -265,53 +328,36 @@ outputs:
     plugins: ./plugins.yaml
 ```
 
-Referenced files contain either a bare plugin mapping or a top-level `plugins:`
-section in a shared settings file.
-Relative plugin filenames resolve against the session file's directory.
+Referenced files accept a bare plugin mapping or a top-level `plugins:` section.
+Relative filenames resolve against the session directory.
 Paths inside plugin settings retain ordinary CLI working-directory semantics.
 Files are reread on each run; there is no background file watcher.
-
 File-backed controls are read-only.
-Use **Edit file** to edit the shared file, or **Copy into session** to make an
-independent inline copy before changing controls.
-Returning from the file editor reruns all panes referencing that file.
-Invalid edits offer R to re-edit or D to discard and restore the original file.
+Use **Edit file** to edit the shared file, or **Copy into session** for an
+independent editable copy.
+Ctrl-V still opens the session YAML, where the filename reference is stored.
+Returning from Edit file reruns all panes referencing that file.
+Invalid file edits offer R to re-edit or D to discard and restore the original.
 Missing files and unavailable implementations produce errors in the affected
 output without deleting its configuration.
 
-Existing plugin selections in saved CLI arguments are imported into the plugin
-mapping.
+Plugin mappings can contain `import: plugin-config-file.yaml`.
+Imports accept bare mappings or a top-level `plugins:` section.
+Relative import paths resolve against the containing file's directory, or the
+session directory for inline settings.
+Local entries replace imported settings for the same plugin API.
+Imports are reread on each run, and cycles are rejected.
+An empty or comments-only plugin file means no overrides, just like `{}`.
+
+Saved CLI plugin arguments are migrated into the output's plugin mapping.
 Explicit mapping entries take precedence for the same API.
-Base configuration from embedded defaults or `-C` remains in effect for APIs
-without overrides.
-Repeated plugin selections replace each API's configuration rather than merging
-its individual settings.
-Non-plugin option precedence is unchanged.
+Repeated plugin selections replace each API's complete configuration.
+Ctrl-S embeds a resolved snapshot using `--plugin='{...}'` or equivalent YAML.
+Files referenced inside that snapshot are still required.
+Reset Output Options clears that output's plugin overrides.
+Full Reset clears all output overrides.
 
-Ctrl-S copies an inline snapshot of the resolved plugin mapping using
-`--plugin='{...}'` or equivalent quoted YAML.
-The copied command needs no temporary plugin-configuration file.
-Files referenced inside that mapping are still required.
-Reset Output Options clears its plugin overrides; Full Reset clears all overrides.
-
-The Plugin settings menu starts with `read from file` and `write to file`.
-Read copies settings into the active output for editing in the session.
-Write exports resolved settings as YAML and asks before overwriting a file.
-Relative filenames use the session directory; imports use the importing file's
-directory.
-Copy actions appear only when multiple outputs are visible.
-
-Press Ctrl-P, release it, then press 0 for Input or 1–6 for an output.
-Escape cancels pane selection; other keys cancel and keep their usual behavior.
-Help and Options do not count as numbered panes.
-Shortcuts for outputs that are not open do nothing.
-
-**Option settings ▾** at the end of the Options section reads or writes option settings
-and copies them to another output or all outputs.
-It transfers version defaults, boolean options, indent, and line width.
-Output format, plugin settings, and output text remain unchanged.
-Files use a YAML mapping with the same option keys as the session file.
-Relative filenames use the session directory, and overwriting requires confirmation.
+## Shared settings files
 
 Options and plugins can share one settings file:
 
@@ -327,16 +373,7 @@ plugins:
 
 Each settings menu reads its own section and preserves the other section when
 writing to an existing file.
-Plugin exports use the top-level `plugins:` mapping; bare plugin mappings remain
-supported for reading.
-Session output entries also use `plugins:`.
-Legacy singular `plugin:` entries are read and rewritten as `plugins:`.
-
-Plugin controls show only settings applicable to the selected configuration.
-The error-format `position` control appears for v4, including the default
-formatter, and is hidden for v3.
-The tab-indent `auto` scope control appears only when the effective load style
-is auto-detection; explicit `load` overrides the mode's load default.
-Hidden settings are retained, and editing a hidden field cannot silently switch
-the formatter or mode.
-Custom implementations do not receive built-in implementation controls.
+Plugin exports use `plugins:`; bare plugin mappings remain supported for reading.
+These reusable settings files are separate from complete TUI sessions.
+The core library's `yaml.OptsYAML` and CLI build options use singular `plugin:`;
+TUI sessions and shared settings files use plural `plugins:`.

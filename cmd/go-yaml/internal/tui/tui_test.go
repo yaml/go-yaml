@@ -65,7 +65,7 @@ func TestTUIShortcuts(t *testing.T) {
 		return m
 	}
 	keys := []tea.KeyMsg{
-		{Type: tea.KeyCtrlE},
+		{Type: tea.KeyCtrlV},
 		{Type: tea.KeyCtrlR},
 		{Type: tea.KeyCtrlS},
 		{Type: tea.KeyCtrlN},
@@ -460,7 +460,7 @@ func TestTUIConfigPanelLayout(t *testing.T) {
 	if !strings.Contains(view, "\n\n  [+] Live run\n\n  [Layout: Columns ▾]\n\n  [Full Reset]") {
 		t.Fatal(view)
 	}
-	if !strings.HasSuffix(view, "[+] true  [-] false [ ] default\nEnter/Space: change\nCtrl-E: Edit options in Vim\nEsc: Close options panel") {
+	if !strings.HasSuffix(view, "[+] true  [-] false [ ] default\nEnter/Space: change\nCtrl-V: Edit options in Vim\nEsc: Close options panel") {
 		t.Fatal(view)
 	}
 	for row, want := range []int{-1, 0, 1, 2, 3, 4} {
@@ -917,7 +917,7 @@ func TestTUIHelpShortcut(t *testing.T) {
 		if !m.helpVisible || m.configVisible || m.focus != 2 || m.input.Value() != "hello" {
 			t.Fatal("Ctrl-H did not open Help without editing input")
 		}
-		if !strings.Contains(m.helpView(), "Ctrl-H help pane") {
+		if !strings.Contains(m.helpView(), "Ctrl-H — help pane") {
 			t.Fatal("Help shortcut missing")
 		}
 		m.Update(tea.KeyMsg{Type: tea.KeyCtrlH})

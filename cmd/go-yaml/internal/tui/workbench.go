@@ -697,7 +697,7 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 		}
 		if w.pluginUI.failure != "" {
 			switch key {
-			case "r", tuiEditKey:
+			case "r", tuiPaneEditKey:
 				return w, w.editPlugin()
 			case "d":
 				u := &w.pluginUI
@@ -744,7 +744,7 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 			switch key {
 			case "tab", "shift+tab", "left", "right":
 				w.discard = !w.discard
-			case "r", tuiEditKey:
+			case "r", tuiPaneEditKey:
 				return w, w.editConfig()
 			case "d":
 				return w, w.discardEdit()
@@ -906,7 +906,7 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 			w.copyGeneration++
 			generation := w.copyGeneration
 			return w, func() tea.Msg { return workCopy{generation, writeClipboard(command)} }
-		case tuiEditKey:
+		case tuiPaneEditKey:
 			if err := w.save(); err != nil {
 				w.status = err.Error()
 				return w, nil
@@ -921,19 +921,7 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 				return w, w.editOutput()
 			}
 			if w.focus.kind == "input" {
-				f, err := os.CreateTemp("", "go-yaml-input-*.yaml")
-				if err != nil {
-					w.status = err.Error()
-					return w, nil
-				}
-				w.editorPath = f.Name()
-				_, err = f.WriteString(w.base.input.Value())
-				f.Close()
-				if err != nil {
-					w.status = err.Error()
-					return w, nil
-				}
-				return w, externalPaneEditor(w.editorPath, func(err error) tea.Msg { return workEditor{err: err} })
+				return w, w.editInput()
 			}
 			return w, nil
 		}
@@ -1041,7 +1029,7 @@ func externalPaneEditor(path string, done func(error) tea.Msg) tea.Cmd {
 		editor = os.Getenv("EDITOR")
 	}
 	if editor == "" {
-		editor = "vi"
+		editor = "vim"
 	}
 	return tea.ExecProcess(exec.Command("sh", "-c", editor+" \"$1\"", "editor", path), done)
 }
@@ -1092,4 +1080,26 @@ func (w *workbench) outputControlIndices() []int {
 		indices = append(indices, i)
 	}
 	return indices
+}
+
+func (w *workbench) editInput() tea.Cmd {
+	f, err := os.CreateTemp("", "go-yaml-input-*.yaml")
+	if err != nil {
+		w.status = err.Error()
+		return nil
+	}
+	path := f.Name()
+	_, err = f.WriteString(w.base.input.Value())
+	closeErr := f.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		os.Remove(path)
+		w.status = err.Error()
+		return nil
+	}
+	w.editorPath = path
+	done := func(err error) tea.Msg { return workEditor{err: err} }
+	return externalPaneEditor(path, done)
 }

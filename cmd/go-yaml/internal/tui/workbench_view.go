@@ -175,7 +175,7 @@ func workButton(label string, focused bool) string {
 
 func (w *workbench) sideRows() []string {
 	if w.sidebar == "help" {
-		return strings.Split("Shortcut keys:\n  Ctrl-C twice to quit\n  Ctrl-E external editor for current pane\n  Ctrl-G give focused output to input\n  Ctrl-H help pane\n  Ctrl-L clear and focus input pane\n  Ctrl-N next layout configuration\n  Ctrl-O option settings pane\n  Ctrl-P 0 focus INPUT\n  Ctrl-P 1…6 focus matching OUTPUT-#\n  Ctrl-Q save and quit\n  Ctrl-R run all visible outputs\n  Ctrl-S show CLI command for active output\n  Ctrl-T insert a hard tab in input\n  Ctrl-X toggle max view for current pane\n  Ctrl-Z suspend (fg to resume)\n\nTab / Shift-Tab: next / previous control\nEnter / Space: activate control\nPgUp / PgDown: scroll current pane\nEsc: close menu or pane\n\nEach output has its own format and options.\nRemoved panes lose their settings.\nHold Shift to select text in most terminals.", "\n")
+		return strings.Split("Shortcut keys:\n  Ctrl-C — twice to quit\n  Ctrl-G — give focused output to input\n  Ctrl-H — help pane\n  Ctrl-L — clear and focus input pane\n  Ctrl-N — next layout configuration\n  Ctrl-O — option settings pane\n  Ctrl-P + 0   — focus INPUT pane\n  Ctrl-P + 1…6 — focus OUTPUT-# pane\n  Ctrl-Q — save and quit\n  Ctrl-R — run all visible outputs\n  Ctrl-S — show CLI command for active output\n  Ctrl-T — insert a hard tab in input\n  Ctrl-V — open pane in editor (default vim)\n  Ctrl-X — toggle max view for current pane\n  Ctrl-Z — suspend (fg to resume)\n\nTab / Shift-Tab — next / previous control\nEnter / Space — activate control\nPgUp / PgDown — scroll current pane\nEsc — close menu or pane\n\nEach output has its own format and options.\nRemoved panes lose their settings.\nHold Shift to select text in most terminals.", "\n")
 	}
 	if w.sidebar == "global" {
 		live := "[-]"
@@ -195,7 +195,7 @@ func (w *workbench) sideRows() []string {
 			}
 			rows[i] = prefix + workButton(rows[i], w.focus.kind == "side" && i == w.globalRow)
 		}
-		return append(rows, "", "Ctrl-E: Edit options in Vim", "Esc: Close options pane")
+		return append(rows, "", "Ctrl-V: Edit options in Vim", "Esc: Close options pane")
 	}
 	e := w.panes[w.active].editor
 	rows := strings.Split(e.controlView(), "\n")[:len(tuiBooleans)+4]
@@ -217,7 +217,7 @@ func (w *workbench) sideRows() []string {
 		prefix = "› "
 	}
 	rows = append(rows, "", prefix+workButton("[Reset Output Options]", false))
-	return append(rows, "", "[+] true  [-] false [ ] default", "Ctrl-E: Edit options in Vim", "Esc: Close options pane")
+	return append(rows, "", "[+] true  [-] false [ ] default", "Ctrl-V: Edit options in Vim", "Esc: Close options pane")
 }
 
 func (w *workbench) menuRect() tuiRect {

@@ -189,7 +189,7 @@ func (m *tuiModel) controlView() string {
 	if m.controls.selected == tuiResetIndex() {
 		reset = "› " + resetLabel
 	}
-	rows = append(rows, "", reset, "", "[+] true  [-] false [ ] default", "Enter/Space: change", tuiKeyLabel(tuiEditKey)+": Edit options in Vim", "Esc: Close options panel")
+	rows = append(rows, "", reset, "", "[+] true  [-] false [ ] default", "Enter/Space: change", tuiKeyLabel(tuiPaneEditKey)+": Edit options in Vim", "Esc: Close options panel")
 
 	return strings.Join(rows, "\n")
 }

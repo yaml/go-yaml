@@ -48,7 +48,7 @@ func (m *tuiModel) configEditKey(key string) tea.Cmd {
 	switch key {
 	case "tab", "shift+tab", "left", "right":
 		m.configEditDiscard = !m.configEditDiscard
-	case "r", tuiEditKey:
+	case "r", tuiPaneEditKey:
 		return m.editConfig()
 	case "d":
 		return m.discardConfigEdit()

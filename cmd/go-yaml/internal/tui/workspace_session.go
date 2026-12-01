@@ -28,7 +28,7 @@ shortcuts:
   help: Ctrl-H
   layout: Ctrl-N
   options: Ctrl-O
-  edit: Ctrl-E
+  edit: Ctrl-V
   command: Ctrl-S
 
 features: [YAML, JSON, tokens, events, nodes]

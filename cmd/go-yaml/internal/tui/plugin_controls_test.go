@@ -191,11 +191,11 @@ func TestPluginLimitsAndUnrepresentedSettings(t *testing.T) {
 	}
 	w.openSide("output")
 	w.panes[0].editor.controls.selected = len(tuiBooleans) + 3
-	if _, cmd := w.Update(tea.KeyMsg{Type: tea.KeyCtrlE}); cmd == nil || !w.editing {
+	if _, cmd := w.Update(tea.KeyMsg{Type: tea.KeyCtrlV}); cmd == nil || !w.editing {
 		t.Fatal("plugin action not connected")
 	}
 	if w.pluginUI.temporary || w.pluginUI.path != "" {
-		t.Fatal("Ctrl-E opened a separate plugin file")
+		t.Fatal("Ctrl-V opened a separate plugin file")
 	}
 }
 
@@ -611,14 +611,14 @@ func TestSessionPluginStorage(t *testing.T) {
 	}
 }
 
-func TestOptionsCtrlEUsesSessionForEveryControl(t *testing.T) {
+func TestOptionsCtrlVUsesSessionForEveryControl(t *testing.T) {
 	w := testWorkbench(t)
 	w.openSide("output")
 	for _, index := range w.outputControlIndices() {
 		w.panes[w.active].editor.controls.selected = index
-		_, cmd := w.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+		_, cmd := w.Update(tea.KeyMsg{Type: tea.KeyCtrlV})
 		if cmd == nil || !w.editing || w.pluginUI.temporary || w.pluginUI.path != "" {
-			t.Fatal("Ctrl-E did not use session", index)
+			t.Fatal("Ctrl-V did not use session", index)
 		}
 		w.Update(workEditor{config: true})
 		if w.invalid != "" {

@@ -814,7 +814,7 @@ func TestHelpSidebarFitsAndWraps(t *testing.T) {
 		}
 	}
 	view := ansi.Strip(w.View())
-	if !strings.Contains(view, "Ctrl-X toggle max view for current pane") {
+	if !strings.Contains(view, "Ctrl-X — toggle max view for current pane") {
 		t.Fatal("wide help is clipped")
 	}
 	w.width = 60
@@ -843,7 +843,7 @@ func TestOutputExternalEditDiscardsChanges(t *testing.T) {
 			input := w.base.input.Value()
 			generation := w.panes[1].generation
 			visible := w.panes[1].view.View()
-			_, cmd := w.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+			_, cmd := w.Update(tea.KeyMsg{Type: tea.KeyCtrlV})
 			if cmd == nil {
 				t.Fatal("output editor did not launch")
 			}
@@ -1089,7 +1089,7 @@ func TestHelpExternalEditor(t *testing.T) {
 	w := testWorkbench(t)
 	w.openSide("help")
 	expected := strings.Join(w.sideRows(), "\n") + "\n"
-	_, cmd := w.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+	_, cmd := w.Update(tea.KeyMsg{Type: tea.KeyCtrlV})
 	if cmd == nil {
 		t.Fatal("Help editor did not launch")
 	}
@@ -1537,5 +1537,41 @@ func TestPanePrefixFocus(t *testing.T) {
 	w.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
 	if w.panePending {
 		t.Fatal("prefix activated inside menu")
+	}
+}
+
+func TestControlVEditsFocusedPane(t *testing.T) {
+	for _, key := range []tea.KeyType{tea.KeyCtrlV} {
+		w := testWorkbench(t)
+		w.setFocus(workFocus{kind: "input"})
+		w.base.input.SetValue("original\tinput\n")
+		_, cmd := w.Update(tea.KeyMsg{Type: key})
+		if cmd == nil || w.editorPath == "" {
+			t.Fatal("input editor not launched")
+		}
+		if err := os.WriteFile(w.editorPath, []byte("edited\tinput\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		path := w.editorPath
+		w.Update(workEditor{})
+		if w.base.input.Value() != "edited\tinput\n" {
+			t.Fatal("input not imported")
+		}
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatal("temporary input retained")
+		}
+		w.editorPath = ""
+		w.openSide("output")
+		_, cmd = w.Update(tea.KeyMsg{Type: key})
+		if cmd == nil || !w.editing || w.editorPath != "" {
+			t.Fatal("Options did not open session")
+		}
+		w.Update(workEditor{config: true})
+		w.setFocus(workFocus{kind: "output"})
+		_, cmd = w.Update(tea.KeyMsg{Type: key})
+		if cmd == nil || w.editorPath == "" || w.editing {
+			t.Fatal("output did not open snapshot")
+		}
+		w.Update(workEditor{discardPath: w.editorPath})
 	}
 }
