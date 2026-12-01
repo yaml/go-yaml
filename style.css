@@ -1,7 +1,8 @@
 :root { color-scheme: dark; font: 14px system-ui, sans-serif; background: #240d20; color: #eee; }
 * { box-sizing: border-box; }
-body { margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
-header { display: flex; align-items: center; gap: .5rem; padding: 4px 6px; flex-wrap: wrap; }
+html { height: 100%; overflow: hidden; }
+body { position: fixed; top: var(--viewport-top, 0px); left: 0; width: 100%; margin: 0; height: 100vh; height: var(--viewport-height, 100dvh); display: flex; flex-direction: column; overflow: hidden; }
+header { flex-shrink: 0; display: flex; align-items: center; gap: .5rem; padding: 4px 6px; flex-wrap: wrap; }
 header nav, .nav-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 header nav { gap: 8px; }
 .icon-button { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 5px; color: #c6b8c2; }
