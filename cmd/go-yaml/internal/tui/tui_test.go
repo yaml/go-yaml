@@ -917,7 +917,7 @@ func TestTUIHelpShortcut(t *testing.T) {
 		if !m.helpVisible || m.configVisible || m.focus != 2 || m.input.Value() != "hello" {
 			t.Fatal("Ctrl-H did not open Help without editing input")
 		}
-		if !strings.Contains(m.helpView(), "Ctrl-H toggle help pane") {
+		if !strings.Contains(m.helpView(), "Ctrl-H help pane") {
 			t.Fatal("Help shortcut missing")
 		}
 		m.Update(tea.KeyMsg{Type: tea.KeyCtrlH})

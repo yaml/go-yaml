@@ -229,7 +229,8 @@ make cli PLUGIN=error-format
 ./go-yaml --plugin=error-format -j data.yaml
 ```
 
-`PLUGIN` and `--plugin` never name files and never contain YAML.
+`PLUGIN` names a plugin selector.
+`--plugin` also accepts a YAML mapping, including an `import` entry.
 For optional implementations, the build resolves the newest v-prefixed plugin
 release when a selector omits the version.
 Core implementations such as `error-format` are unversioned within the
@@ -372,3 +373,24 @@ Open a saved session with `go-yaml --session=my-session.yaml`.
 
 See the [full TUI guide](internal/tui/README.md) for controls, layouts,
 session files, personal defaults, and sharing bug reproductions.
+
+### Plugin mappings on the command line
+
+In addition to selectors, `--plugin` accepts a YAML mapping:
+
+```bash
+./go-yaml -y --plugin='{tab-indent: {mode: auto, dump: tabs}}' input.yaml
+```
+
+Repeated arguments apply in order.
+A later entry replaces the complete configuration for the same plugin API.
+Mappings must contain exactly one YAML document with unique keys.
+The TUI exposes these settings independently for each output, including
+external plugin-file references; see the [TUI guide](internal/tui/README.md#plugins).
+
+Import plugin settings with `--plugin='{import: plugin-config-file.yaml}'`.
+The file may contain a plugin mapping directly, or a full CLI configuration
+with a top-level `plugins:` mapping; other sections are ignored.
+Relative imports resolve from the working directory for CLI arguments and from
+the containing file's directory for nested imports.
+Entries alongside `import` override imported entries for the same API.

@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"go.yaml.in/yaml/v4"
+	"go.yaml.in/yaml/v4/cmd/go-yaml/internal/pluginconfig"
 )
 
 const exampleInput = `# Welcome to the go-yaml CLI TUI!
@@ -47,6 +48,8 @@ reference: *defaults
 `
 
 type outputSettings struct {
+	Plugin        any              `yaml:"plugins"`
+	LegacyPlugin  any              `yaml:"plugin,omitempty"`
 	Text          *string          `yaml:"output,omitempty"`
 	LegacyText    *string          `yaml:"text,omitempty"`
 	Format        string           `yaml:"format"`
@@ -77,7 +80,8 @@ func settingsFromSession(s tuiSession) (outputSettings, error) {
 	if err = yaml.Load(data, &old); err != nil {
 		return outputSettings{}, err
 	}
-	return outputSettings{Format: old.Output, Defaults: old.Defaults, Indent: old.Indent, Width: old.Width, Options: old.Options, Args: old.Args}, nil
+	o := outputSettings{Format: old.Output, Defaults: old.Defaults, Indent: old.Indent, Width: old.Width, Options: old.Options, Args: old.Args}
+	return o, o.normalizePlugins()
 }
 
 func (s outputSettings) session(live bool, layout int) (tuiSession, error) {
@@ -130,6 +134,18 @@ func decodeWorkspace(data []byte) (workspaceSettings, error) {
 			return s, err
 		}
 		return decodeWorkspace(migrated)
+	}
+	outputs := header["outputs"]
+	for i := 1; i < len(outputs.Content); i += 2 {
+		entry := outputs.Content[i]
+		var singular, plural bool
+		for j := 0; j+1 < len(entry.Content); j += 2 {
+			singular = singular || entry.Content[j].Value == "plugin"
+			plural = plural || entry.Content[j].Value == "plugins"
+		}
+		if singular && plural {
+			return workspaceSettings{}, fmt.Errorf("output %s contains both plugin and plugins", outputs.Content[i-1].Value)
+		}
 	}
 	s := workspaceSettings{Mouse: true}
 	err := yaml.Load(data, &s, yaml.WithKnownFields(), yaml.WithSingleDocument(), yaml.WithUniqueKeys())
@@ -194,6 +210,18 @@ func decodeWorkspace(data []byte) (workspaceSettings, error) {
 			if _, ok := o.Options[name]; !ok {
 				o.Options[name] = nil
 			}
+		}
+		if o.LegacyPlugin != nil {
+			o.Plugin = o.LegacyPlugin
+			o.LegacyPlugin = nil
+		}
+		switch o.Plugin.(type) {
+		case nil, string, map[string]any:
+		default:
+			return s, fmt.Errorf("output %d: plugins must be a mapping or filename", i)
+		}
+		if err := o.normalizePlugins(); err != nil {
+			return s, err
 		}
 		s.Outputs[i] = o
 		if _, err = tuiChoice(o.Format, tuiOutputNames); err != nil {
@@ -286,6 +314,22 @@ func encodeWorkspace(s workspaceSettings) ([]byte, error) {
 				fmt.Fprintf(&out, " %t", *value)
 			}
 			out.WriteByte('\n')
+		}
+		{
+			if i == 1 {
+				out.WriteString("\n    # See: https://github.com/yaml/go-yaml/blob/main/docs/plugin.md#yaml-configuration\n")
+			}
+			plugins := o.Plugin
+			if plugins == nil {
+				plugins = map[string]any{}
+			}
+			data, err := yaml.Dump(map[string]any{"plugins": plugins})
+			if err != nil {
+				return nil, err
+			}
+			for _, line := range strings.Split(strings.TrimSuffix(string(data), "\n"), "\n") {
+				out.WriteString("    " + line + "\n")
+			}
 		}
 		if o.Text != nil {
 			comment("Latest output for this pane")
@@ -450,4 +494,31 @@ func nestedSessionScalar(value string) string {
 		}
 	}
 	return strings.Join(lines, "\n") + "\n"
+}
+
+func (s *outputSettings) normalizePlugins() error {
+	args, legacy, err := pluginconfig.Extract(s.Args)
+	if err != nil {
+		return err
+	}
+	if mapping, ok := s.Plugin.(map[string]any); ok {
+		if len(mapping) == 0 {
+			s.Plugin = nil
+		}
+		data, err := yaml.Dump(mapping)
+		if err != nil {
+			return err
+		}
+		if _, err = pluginconfig.Parse(string(data)); err != nil {
+			return err
+		}
+		for api, value := range mapping {
+			legacy[api] = value
+		}
+	}
+	if _, file := s.Plugin.(string); !file && len(legacy) > 0 {
+		s.Plugin = legacy
+	}
+	s.Args = args
+	return nil
 }

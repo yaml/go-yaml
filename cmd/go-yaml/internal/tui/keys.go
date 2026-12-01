@@ -14,6 +14,9 @@ const (
 	tuiLayoutKey   = "ctrl+n"
 	tuiMaximizeKey = "ctrl+x"
 	tuiClearKey    = "ctrl+l"
+	tuiInsertKey   = "ctrl+g"
+	tuiPaneKey     = "ctrl+p"
+	tuiTabKey      = "ctrl+t"
 	tuiQuitKey     = "ctrl+q"
 	tuiSuspendKey  = "ctrl+z"
 )
@@ -35,14 +38,17 @@ func tuiKeyLabel(key string) string {
 
 func tuiShortcutHelp(separator string) string {
 	bindings := []struct{ key, action string }{
-		{tuiConfigKey, "toggle options pane"},
-		{tuiHelpKey, "toggle help pane"},
 		{tuiEditKey, "external edit current pane"},
+		{tuiInsertKey, "give focused output to input"},
+		{tuiHelpKey, "help pane"},
+		{tuiClearKey, "clear and focus input"},
+		{tuiLayoutKey, "next layout configuration"},
+		{tuiConfigKey, "option settings pane"},
+		{tuiPaneKey, "then 0 for input, 1-6 for outputs"},
+		{tuiQuitKey, "save and quit"},
 		{tuiRunKey, "run"},
 		{tuiCommandKey, "show CLI command"},
-		{tuiLayoutKey, "change layout"},
-		{tuiClearKey, "clear and focus input"},
-		{tuiQuitKey, "save and quit"},
+		{tuiTabKey, "insert a hard tab in input"},
 		{tuiSuspendKey, "suspend (fg to resume)"},
 	}
 	var labels []string

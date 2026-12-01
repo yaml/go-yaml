@@ -525,7 +525,7 @@ func (m *Model) CursorDown() {
 		if m.row >= len(m.value) || m.col >= len(m.value[m.row]) || offset >= nli.CharWidth-1 {
 			break
 		}
-		offset += rw.RuneWidth(m.value[m.row][m.col])
+		offset += displayRuneWidth(m.value[m.row][m.col])
 		m.col++
 	}
 }
@@ -559,7 +559,7 @@ func (m *Model) CursorUp() {
 		if m.col >= len(m.value[m.row]) || offset >= nli.CharWidth-1 {
 			break
 		}
-		offset += rw.RuneWidth(m.value[m.row][m.col])
+		offset += displayRuneWidth(m.value[m.row][m.col])
 		m.col++
 	}
 }
@@ -845,19 +845,19 @@ func (m Model) LineInfo() LineInfo {
 				RowOffset:    i + 1,
 				StartColumn:  m.col,
 				Width:        len(grid[i+1]),
-				CharWidth:    uniseg.StringWidth(string(line)),
+				CharWidth:    displayWidth(line),
 			}
 		}
 
 		if counter+len(line) >= m.col {
 			return LineInfo{
-				CharOffset:   uniseg.StringWidth(string(line[:max(0, m.col-counter)])),
+				CharOffset:   displayWidth(line[:max(0, m.col-counter)]),
 				ColumnOffset: m.col - counter,
 				Height:       len(grid),
 				RowOffset:    i,
 				StartColumn:  counter,
 				Width:        len(line),
-				CharWidth:    uniseg.StringWidth(string(line)),
+				CharWidth:    displayWidth(line),
 			}
 		}
 
@@ -1169,7 +1169,7 @@ func (m Model) View() string {
 				widestLineNumber = lnw
 			}
 
-			strwidth := uniseg.StringWidth(string(wrappedLine))
+			strwidth := displayWidth(wrappedLine)
 			padding := m.width - strwidth
 			// If the trailing space causes the line to be wider than the
 			// width, we should not draw it to the screen since it will result
@@ -1183,17 +1183,17 @@ func (m Model) View() string {
 				padding -= m.width - strwidth
 			}
 			if m.row == l && lineInfo.RowOffset == wl {
-				s.WriteString(style.Render(string(wrappedLine[:lineInfo.ColumnOffset])))
+				s.WriteString(style.Render(displayText(wrappedLine[:lineInfo.ColumnOffset])))
 				if m.col >= len(line) && lineInfo.CharOffset >= m.width {
 					m.Cursor.SetChar(" ")
 					s.WriteString(m.Cursor.View())
 				} else {
-					m.Cursor.SetChar(string(wrappedLine[lineInfo.ColumnOffset]))
+					m.Cursor.SetChar(displayText(wrappedLine[lineInfo.ColumnOffset : lineInfo.ColumnOffset+1]))
 					s.WriteString(style.Render(m.Cursor.View()))
-					s.WriteString(style.Render(string(wrappedLine[lineInfo.ColumnOffset+1:])))
+					s.WriteString(style.Render(displayText(wrappedLine[lineInfo.ColumnOffset+1:])))
 				}
 			} else {
-				s.WriteString(style.Render(string(wrappedLine)))
+				s.WriteString(style.Render(displayText(wrappedLine)))
 			}
 			s.WriteString(style.Render(strings.Repeat(" ", max(0, padding))))
 			s.WriteRune('\n')
@@ -1323,6 +1323,22 @@ func Blink() tea.Msg {
 	return cursor.Blink()
 }
 
+// Tabs remain one editable rune while occupying two display columns.
+func displayText(runes []rune) string {
+	return strings.ReplaceAll(string(runes), "\t", "⟶ ")
+}
+
+func displayWidth(runes []rune) int {
+	return uniseg.StringWidth(displayText(runes))
+}
+
+func displayRuneWidth(r rune) int {
+	if r == '\t' {
+		return 2
+	}
+	return rw.RuneWidth(r)
+}
+
 func (m Model) memoizedWrap(runes []rune, width int) [][]rune {
 	input := line{runes: runes, width: width}
 	if v, ok := m.cache.Get(input); ok {
@@ -1331,7 +1347,7 @@ func (m Model) memoizedWrap(runes []rune, width int) [][]rune {
 	display := append([]rune(nil), runes...)
 	for i, r := range display {
 		if r == '\t' {
-			display[i] = '⇥'
+			continue
 		} else if r == '\r' {
 			display[i] = '␍'
 		} else if unicode.IsControl(r) || r >= 0xDC80 && r <= 0xDCFF {
@@ -1435,14 +1451,14 @@ func wrap(runes []rune, width int) [][]rune {
 
 	// Word wrap the runes
 	for _, r := range runes {
-		if unicode.IsSpace(r) {
+		if r != '\t' && unicode.IsSpace(r) {
 			spaces++
 		} else {
 			word = append(word, r)
 		}
 
 		if spaces > 0 {
-			if uniseg.StringWidth(string(lines[row]))+uniseg.StringWidth(string(word))+spaces > width {
+			if displayWidth(lines[row])+displayWidth(word)+spaces > width {
 				row++
 				lines = append(lines, []rune{})
 				lines[row] = append(lines[row], word...)
@@ -1458,8 +1474,8 @@ func wrap(runes []rune, width int) [][]rune {
 		} else {
 			// If the last character is a double-width rune, then we may not be able to add it to this line
 			// as it might cause us to go past the width.
-			lastCharLen := rw.RuneWidth(word[len(word)-1])
-			if uniseg.StringWidth(string(word))+lastCharLen > width {
+			lastCharLen := displayRuneWidth(word[len(word)-1])
+			if displayWidth(word)+lastCharLen > width {
 				// If the current line has any content, let's move to the next
 				// line because the current word fills up the entire line.
 				if len(lines[row]) > 0 {
@@ -1472,7 +1488,7 @@ func wrap(runes []rune, width int) [][]rune {
 		}
 	}
 
-	if uniseg.StringWidth(string(lines[row]))+uniseg.StringWidth(string(word))+spaces >= width {
+	if displayWidth(lines[row])+displayWidth(word)+spaces >= width {
 		lines = append(lines, []rune{})
 		lines[row+1] = append(lines[row+1], word...)
 		// We add an extra space at the end of the line to account for the
@@ -1536,7 +1552,7 @@ func (m *Model) Click(x, y int) {
 		}
 		cells := 0
 		for _, r := range wraps[target] {
-			width := rw.RuneWidth(r)
+			width := displayRuneWidth(r)
 			if cells+width > x {
 				break
 			}

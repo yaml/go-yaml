@@ -46,7 +46,7 @@ func printAvailablePlugins() {
 		}
 		fmt.Printf("  %s%s\n", selector, suffix)
 	}
-	fmt.Println("\nSelect with API[=NAME][@VERSION]; comma-separate or repeat --plugin.")
+	fmt.Println("\nSelect with API[=NAME][@VERSION] or a YAML mapping; repeat --plugin for overrides.")
 	fmt.Println("Default implementation does not mean enabled.")
 }
 

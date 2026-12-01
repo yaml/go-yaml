@@ -517,3 +517,14 @@ func TestOrderedStructuredOutputs(t *testing.T) {
 		t.Fatalf("structured outputs: %v %s", err, out)
 	}
 }
+
+func TestPluginMappingFlag(t *testing.T) {
+	for _, spec := range []string{"{tab-indent: {mode: auto}}", "tab-indent:\n  mode: auto\n"} {
+		cmd := exec.Command(testBinary, "-y", "--plugin", spec)
+		cmd.Stdin = strings.NewReader("a:\n  b: c\n")
+		out, err := cmd.CombinedOutput()
+		if err != nil || !strings.Contains(string(out), "\tb: c") {
+			t.Fatalf("%v %s", err, out)
+		}
+	}
+}

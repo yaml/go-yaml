@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"go.yaml.in/yaml/v4"
+
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"go.yaml.in/yaml/v4/cmd/go-yaml/internal/textarea"
@@ -52,6 +54,7 @@ type (
 	}
 	workbench struct {
 		base                *tuiModel
+		pluginUI            pluginInteraction
 		settings            workspaceSettings
 		panes               [6]outputRuntime
 		active              int
@@ -74,6 +77,7 @@ type (
 		invalid             string
 		discard             bool
 		quitPending         bool
+		panePending         bool
 		revision            int
 		resumeRuns          [6]bool
 		editing             bool
@@ -207,13 +211,17 @@ func (w *workbench) run(slot int) tea.Cmd {
 	p.status = "Running"
 	s, _ := p.editor.session()
 	input := w.base.input.Value()
+	args, pluginErr := w.pluginArgs(slot, tuiRunArgs(s.Args))
 	return func() tea.Msg {
+		if pluginErr != nil {
+			return paneResult{slot, generation, "Errors:\n" + pluginErr.Error()}
+		}
 		defer cancel()
 		binary, err := os.Executable()
 		if err != nil {
 			return paneResult{slot, generation, err.Error()}
 		}
-		cmd := exec.CommandContext(ctx, binary, tuiRunArgs(s.Args)...)
+		cmd := exec.CommandContext(ctx, binary, args...)
 		cmd.Stdin = strings.NewReader(input)
 		var out, stderr bytes.Buffer
 		cmd.Stdout = &out
@@ -335,6 +343,7 @@ func (w *workbench) applyOutput() tea.Cmd {
 	}
 	changed := !sameOutputConfig(o, w.settings.Outputs[w.active+1])
 	o.Text = w.settings.Outputs[w.active+1].Text
+	o.Plugin = w.settings.Outputs[w.active+1].Plugin
 	w.settings.Outputs[w.active+1] = o
 	if err = w.save(); err != nil {
 		w.status = err.Error()
@@ -359,6 +368,8 @@ func (w *workbench) resetOutput() tea.Cmd {
 
 func (w *workbench) choices() []string {
 	switch w.menu {
+	case "plugin":
+		return w.pluginUI.control.choices
 	case "count":
 		return []string{"1", "2", "3", "4", "5", "6"}
 	case "layout":
@@ -376,6 +387,8 @@ func (w *workbench) selectMenu() tea.Cmd {
 		w.panes[w.active].editor.controls.dropdown = false
 	}()
 	switch w.menu {
+	case "plugin":
+		return w.setPluginValue(w.pluginUI.control.choices[w.choice])
 	case "count":
 		old := w.settings.Count
 		w.settings.Count = w.choice + 1
@@ -393,6 +406,10 @@ func (w *workbench) selectMenu() tea.Cmd {
 				o.Width = &v
 			}
 			o.Args = append([]string(nil), o.Args...)
+			if o.Plugin != nil {
+				data, _ := yaml.Dump(o.Plugin)
+				yaml.Load(data, &o.Plugin)
+			}
 			o.Options = map[string]*bool{}
 			for k, v := range w.settings.Outputs[old].Options {
 				if v != nil {
@@ -483,7 +500,17 @@ func (w *workbench) activateSide() tea.Cmd {
 		}
 	case "output":
 		e := w.panes[w.active].editor
-		if e.controls.selected == len(tuiBooleans)+3 {
+		if e.controls.selected == -1 {
+			return w.activatePlugin(pluginControl{
+				label: "[Option settings ▾]", field: "options:menu",
+				choices: w.settingsChoices(),
+			})
+		}
+		if index := e.controls.selected - (len(tuiBooleans) + 3); index >= 0 {
+			controls := w.pluginControls()
+			if index < len(controls) {
+				return w.activatePlugin(controls[index])
+			}
 			return w.resetOutput()
 		}
 		e.controlsKey("enter")
@@ -519,6 +546,8 @@ func (w *workbench) editConfig() tea.Cmd {
 
 func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 	switch v := msg.(type) {
+	case pluginEditorResult:
+		return w, w.finishPluginEdit(v.err)
 	case tea.ResumeMsg:
 		return w, w.mouseCommand()
 	case tea.WindowSizeMsg:
@@ -642,6 +671,7 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 		}
 		return w, nil
 	case tea.MouseMsg:
+		w.panePending = false
 		if !w.settings.Mouse {
 			return w, nil
 		}
@@ -649,6 +679,59 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 		return w, w.mouse(v)
 	case tea.KeyMsg:
 		key := v.String()
+		if w.panePending {
+			w.panePending = false
+			if !v.Paste && len(key) == 1 && key[0] >= '0' && key[0] <= '6' {
+				pane := int(key[0] - '0')
+				if pane == 0 {
+					w.setFocus(workFocus{kind: "input"})
+				} else if pane <= w.settings.Count {
+					w.setFocus(workFocus{kind: "output", slot: pane - 1})
+				}
+				w.geometry()
+				return w, nil
+			}
+			if key == "esc" {
+				return w, nil
+			}
+		}
+		if w.pluginUI.failure != "" {
+			switch key {
+			case "r", tuiEditKey:
+				return w, w.editPlugin()
+			case "d":
+				u := &w.pluginUI
+				if !u.temporary {
+					if err := os.WriteFile(u.path, u.backup, 0o600); err != nil {
+						w.status = err.Error()
+						return w, nil
+					}
+				} else {
+					os.Remove(u.path)
+				}
+				*u = pluginInteraction{}
+				w.editing = false
+				w.modal = ""
+				return w, w.mouseCommand()
+			}
+			return w, nil
+		}
+		if w.pluginUI.prompt {
+			switch key {
+			case "esc":
+				w.pluginUI.prompt = false
+				w.modal = ""
+				return w, nil
+			case "enter":
+				value := w.pluginUI.input.Value()
+				w.pluginUI.prompt = false
+				w.modal = ""
+				return w, w.setPluginValue(value)
+			}
+			var cmd tea.Cmd
+			w.pluginUI.input, cmd = w.pluginUI.input.Update(v)
+			return w, cmd
+		}
 		if key == tuiSuspendKey {
 			if w.modal != "" {
 				w.modal = ""
@@ -723,11 +806,41 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 				p.view.SetYOffset(p.view.YOffset + direction*maxTUI(1, p.view.Height-1))
 			}
 			return w, nil
+		case tuiPaneKey:
+			w.panePending = true
+			return w, nil
+		case tuiTabKey:
+			if w.focus.kind == "input" {
+				w.base.input.InsertString("\t")
+				return w, w.inputChanged()
+			}
+			return w, nil
+		case tuiInsertKey:
+			if w.focus.kind == "output" {
+				w.base.input.SetValue(w.panes[w.focus.slot].rawOutput)
+				w.setFocus(workFocus{kind: "input"})
+				return w, w.inputChanged()
+			}
+			return w, nil
 		case "tab", "shift+tab":
 			w.navigate(key == "shift+tab")
 			return w, nil
 		case tuiConfigKey:
-			w.openSide("global")
+			switch w.focus.kind {
+			case "output", "format", "pane-config":
+				w.active = w.focus.slot
+				w.openSide("output")
+			case "side":
+				if w.sidebar == "output" {
+					w.sidebar = ""
+					w.setFocus(workFocus{"output", w.active})
+					w.geometry()
+				} else {
+					w.openSide("global")
+				}
+			default:
+				w.openSide("global")
+			}
 			return w, nil
 		case tuiHelpKey:
 			w.openSide("help")
@@ -778,7 +891,12 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 				return w, nil
 			}
 			s, _ := w.panes[w.active].editor.session()
-			command, err := tuiCLICommand(binary, cwd, tuiRunArgs(s.Args), w.base.input.Value())
+			args, err := w.pluginArgs(w.active, tuiRunArgs(s.Args))
+			if err != nil {
+				w.status = err.Error()
+				return w, nil
+			}
+			command, err := tuiCLICommand(binary, cwd, args, w.base.input.Value())
 			if err != nil {
 				w.status = err.Error()
 				return w, nil
@@ -833,7 +951,13 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 					w.scroll += delta
 				case "output":
 					e := w.panes[w.active].editor
-					e.controls.selected = (e.controls.selected + delta + len(tuiBooleans) + 4) % (len(tuiBooleans) + 4)
+					indices := w.outputControlIndices()
+					for i, index := range indices {
+						if e.controls.selected == index {
+							e.controls.selected = indices[(i+delta+len(indices))%len(indices)]
+							break
+						}
+					}
 				}
 				return w, nil
 			}
@@ -954,4 +1078,18 @@ func (w *workbench) editSnapshot(pattern, text string) tea.Cmd {
 func (w *workbench) toggleMaximize() {
 	w.maximized = !w.maximized
 	w.geometry()
+}
+
+// outputControlIndices follows the displayed order while retaining the
+// underlying editor's option indices.
+func (w *workbench) outputControlIndices() []int {
+	var indices []int
+	for i := 0; i < len(tuiBooleans)+3; i++ {
+		indices = append(indices, i)
+	}
+	indices = append(indices, -1)
+	for i := len(tuiBooleans) + 3; i < len(tuiBooleans)+4+len(w.pluginControls()); i++ {
+		indices = append(indices, i)
+	}
+	return indices
 }

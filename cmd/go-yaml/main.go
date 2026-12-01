@@ -21,8 +21,8 @@ import (
 	"go.yaml.in/yaml/v4/cmd/go-yaml/internal/tui"
 
 	"go.yaml.in/yaml/v4"
+	"go.yaml.in/yaml/v4/cmd/go-yaml/internal/pluginconfig"
 	"go.yaml.in/yaml/v4/internal/libyaml"
-	pluginreg "go.yaml.in/yaml/v4/internal/plugin"
 	"go.yaml.in/yaml/v4/plugin/tabindent"
 )
 
@@ -341,27 +341,16 @@ func buildOptions(configFile string, optionFlags []string, pluginSpecs ...string
 			}
 		}
 		for _, spec := range pluginSpecs {
-			selections, err := pluginreg.ParseSelectors(spec)
+			entries, err := pluginconfig.Parse(spec)
+			if err != nil {
+				return nil, fmt.Errorf("invalid plugin configuration: %w", err)
+			}
+			entries, err = pluginconfig.Resolve(entries, ".")
 			if err != nil {
 				return nil, err
 			}
-			for _, selection := range selections {
-				if selection.Name != "" && selection.Version == "" {
-					plugins[selection.API] = selection.Name
-					continue
-				}
-				if selection.Name == "" && selection.Version == "" {
-					plugins[selection.API] = true
-					continue
-				}
-				config := map[string]any{}
-				if selection.Name != "" {
-					config["name"] = selection.Name
-				}
-				if selection.Version != "" {
-					config["version"] = selection.Version
-				}
-				plugins[selection.API] = config
+			for api, value := range entries {
+				plugins[api] = value
 			}
 		}
 		config["plugin"] = plugins
@@ -434,7 +423,7 @@ func main() {
 
 	var pluginSpecs pluginFlags
 	flag.Var(&pluginSpecs, "plugin",
-		"Select plugins with API[=NAME][@VERSION] syntax; omit value to list")
+		"Select plugins with API[=NAME][@VERSION] or a YAML mapping; omit value to list")
 
 	// Option flags (-o/--option)
 	var optionFlags stringSlice
@@ -938,7 +927,7 @@ Formatting Options:
                    Presets: v2, v3, v4 (default: v4)
 
 API Selection Options:
-  --plugin SPEC    Select plugins with API[=NAME][@VERSION] syntax
+  --plugin SPEC    Select plugins with API[=NAME][@VERSION] or a YAML mapping
   --type TYPE      Load into a Go type (primitives, slices, arrays, maps, pointers)
   --unmarshal      Use Unmarshal API for input (classic, v3 defaults)
   --decode         Use Decode API for input (classic)

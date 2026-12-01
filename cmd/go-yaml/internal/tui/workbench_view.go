@@ -175,7 +175,7 @@ func workButton(label string, focused bool) string {
 
 func (w *workbench) sideRows() []string {
 	if w.sidebar == "help" {
-		return strings.Split("Shortcut keys:\n  Ctrl-N change layout\n  Ctrl-X toggle max view for current pane\n  Ctrl-O toggle option settings pane\n  Ctrl-E external editor for current pane\n  Ctrl-R run all visible outputs\n  Ctrl-S show CLI command for active output\n  Ctrl-L clear and focus input pane\n  Ctrl-Q save and quit\n  Ctrl-Z suspend (fg to resume)\n  Ctrl-C twice to quit\n  Ctrl-H toggle help\n\nTab / Shift-Tab: next / previous control\nEnter / Space: activate control\nPgUp / PgDown: scroll current pane\nEsc: close menu or pane\n\nEach output has its own format and options.\nRemoved panes lose their settings.\nHold Shift to select text in most terminals.", "\n")
+		return strings.Split("Shortcut keys:\n  Ctrl-C twice to quit\n  Ctrl-E external editor for current pane\n  Ctrl-G give focused output to input\n  Ctrl-H help pane\n  Ctrl-L clear and focus input pane\n  Ctrl-N next layout configuration\n  Ctrl-O option settings pane\n  Ctrl-P 0 focus INPUT\n  Ctrl-P 1…6 focus matching OUTPUT-#\n  Ctrl-Q save and quit\n  Ctrl-R run all visible outputs\n  Ctrl-S show CLI command for active output\n  Ctrl-T insert a hard tab in input\n  Ctrl-X toggle max view for current pane\n  Ctrl-Z suspend (fg to resume)\n\nTab / Shift-Tab: next / previous control\nEnter / Space: activate control\nPgUp / PgDown: scroll current pane\nEsc: close menu or pane\n\nEach output has its own format and options.\nRemoved panes lose their settings.\nHold Shift to select text in most terminals.", "\n")
 	}
 	if w.sidebar == "global" {
 		live := "[-]"
@@ -200,21 +200,48 @@ func (w *workbench) sideRows() []string {
 	e := w.panes[w.active].editor
 	rows := strings.Split(e.controlView(), "\n")[:len(tuiBooleans)+4]
 	prefix := "  "
-	if e.controls.selected == len(tuiBooleans)+3 {
+	if e.controls.selected == -1 {
 		prefix = "› "
 	}
-	return append(rows, prefix+workButton("[Reset Output]", false), "", "[+] true  [-] false [ ] default", "Ctrl-E: Edit options in Vim", "Esc: Close options pane")
+	rows = append(rows, prefix+workButton("[Option settings ▾]", false))
+	rows = append(rows, "", "  Plugins:")
+	for i, c := range w.pluginControls() {
+		prefix := "  "
+		if e.controls.selected == len(tuiBooleans)+3+i {
+			prefix = "› "
+		}
+		rows = append(rows, prefix+workButton(c.label, false))
+	}
+	prefix = "  "
+	if e.controls.selected == len(tuiBooleans)+3+len(w.pluginControls()) {
+		prefix = "› "
+	}
+	rows = append(rows, "", prefix+workButton("[Reset Output Options]", false))
+	return append(rows, "", "[+] true  [-] false [ ] default", "Ctrl-E: Edit options in Vim", "Esc: Close options pane")
 }
 
 func (w *workbench) menuRect() tuiRect {
 	width := minTUI(40, w.width)
 	height := minTUI(len(w.choices())+2, maxTUI(1, w.height-3))
-	x, y := w.sideRect.x+1, w.sideRect.y+2
+	x := w.sideRect.x + 3
+	row := w.globalRow
+	if w.sidebar == "output" {
+		row = w.outputControlRow(w.panes[w.active].editor.controls.selected)
+	}
+	anchorY := w.sideRect.y + 2 + row - w.scroll
 	if w.menu == "format" {
 		r := w.panes[w.active].rect
-		x, y = r.x+10, r.y+2
+		x, anchorY = r.x+10, r.y+1
 	}
-	return tuiRect{maxTUI(0, minTUI(x, w.width-width)), maxTUI(0, minTUI(y, w.height-height-2)), width, height}
+	y := anchorY + 1
+	// Prefer below the button, then above it if the menu will not fit.
+	if y+height > w.height-2 && anchorY-height >= 0 {
+		y = anchorY - height
+	}
+	return tuiRect{
+		maxTUI(0, minTUI(x, w.width-width)),
+		maxTUI(0, minTUI(y, w.height-height-2)), width, height,
+	}
 }
 
 func (w *workbench) View() string {
@@ -229,6 +256,12 @@ func (w *workbench) View() string {
 		w.base.width, w.base.height = w.width, w.height
 		w.base.modalTitle = w.title
 		w.base.modal = w.modal + "\n\nPress any key to close"
+		if w.pluginUI.prompt {
+			w.base.modal = w.pluginUI.input.View() + "\n\n" + w.modal
+		}
+		if w.pluginUI.failure != "" {
+			w.base.modal = w.modal
+		}
 		return w.base.commandView()
 	}
 	canvas := make([]string, maxTUI(1, w.height))
@@ -291,7 +324,7 @@ func (w *workbench) View() string {
 		height := maxTUI(1, w.sideRect.h-3)
 		selected := w.globalRow
 		if w.sidebar == "output" {
-			selected = w.panes[w.active].editor.controls.selected + 1
+			selected = w.outputControlRow(w.panes[w.active].editor.controls.selected)
 		}
 		if w.sidebar != "help" && !w.sideScrollManual {
 			if selected < w.scroll {
@@ -312,6 +345,9 @@ func (w *workbench) View() string {
 		frame(w.sideRect, title, paneScrollbar(strings.Join(rows[w.scroll:minTUI(len(rows), w.scroll+height)], "\n"), w.sideRect.w-2, height, w.scroll, len(rows)), w.focus.kind == "side")
 	}
 	status := w.status
+	if w.panePending {
+		status = "Focus pane: 0 INPUT, 1-6 OUTPUT; Esc cancels"
+	}
 	if w.quitPending {
 		status = "Press Ctrl-C again to save and quit"
 	}
@@ -424,9 +460,14 @@ func (w *workbench) mouse(v tea.MouseMsg) tea.Cmd {
 			w.globalRow = row
 			return w.activateSide()
 		}
-		if w.sidebar == "output" && row >= 1 && row <= len(tuiBooleans)+4 {
-			w.panes[w.active].editor.controls.selected = row - 1
-			return w.activateSide()
+		if w.sidebar == "output" {
+			count := len(tuiBooleans) + 4 + len(w.pluginControls())
+			for i := -1; i < count; i++ {
+				if row == w.outputControlRow(i) {
+					w.panes[w.active].editor.controls.selected = i
+					return w.activateSide()
+				}
+			}
 		}
 		return nil
 	}
@@ -490,5 +531,21 @@ func paneScrollbar(body string, width, height, offset, total int) string {
 // Keep the original bytes separate for resizing, saving, and external editing.
 func (p *outputRuntime) setContent(text string) {
 	p.rawOutput = text
-	p.view.SetContent(ansi.Hardwrap(text, maxTUI(1, p.view.Width), true))
+	display := strings.ReplaceAll(text, "\t", "⟶ ")
+	p.view.SetContent(ansi.Hardwrap(display, maxTUI(1, p.view.Width), true))
+}
+
+// outputControlRow maps selectable controls past section headings and spacing.
+func (w *workbench) outputControlRow(index int) int {
+	if index == -1 {
+		return len(tuiBooleans) + 4
+	}
+	row := index + 1
+	if index >= len(tuiBooleans)+3 {
+		row += 3
+	}
+	if index == len(tuiBooleans)+3+len(w.pluginControls()) {
+		row++
+	}
+	return row
 }

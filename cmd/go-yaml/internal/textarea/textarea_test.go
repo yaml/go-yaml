@@ -91,3 +91,42 @@ func TestManualScrollSurvivesBackgroundUpdates(t *testing.T) {
 		t.Fatal("cannot scroll back to top")
 	}
 }
+
+func TestTwoColumnTabs(t *testing.T) {
+	m := New()
+	m.Prompt = ""
+	m.ShowLineNumbers = false
+	m.SetWidth(20)
+	m.SetHeight(4)
+	m.SetValue("\tb: 123\n  next")
+	m.row = 0
+	m.SetCursor(1)
+	if m.LineInfo().CharOffset != 2 {
+		t.Fatal("tab cursor offset", m.LineInfo())
+	}
+	if !strings.Contains(m.View(), "⟶ b: 123") {
+		t.Fatal("tab does not render in two columns", m.View())
+	}
+	m.CursorDown()
+	if m.col != 2 {
+		t.Fatal("vertical cursor did not retain display column", m.col)
+	}
+	m.CursorUp()
+	if m.col != 1 {
+		t.Fatal("vertical cursor did not account for tab", m.col)
+	}
+	for x, want := range []int{0, 0, 1, 2} {
+		m.Click(x, 0)
+		if m.col != want {
+			t.Fatalf("click %d: got %d, want %d", x, m.col, want)
+		}
+	}
+	if m.Value() != "\tb: 123\n  next" {
+		t.Fatal("display changed raw tabs")
+	}
+	for _, row := range m.memoizedWrap([]rune("\t\t\t\t"), 4) {
+		if displayWidth(row) > 5 {
+			t.Fatal("tabs exceed wrap width", row)
+		}
+	}
+}

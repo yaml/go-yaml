@@ -1252,3 +1252,290 @@ func TestDefaultInputKeepsSessionOptions(t *testing.T) {
 		t.Fatal("default input changed saved options")
 	}
 }
+
+func TestPluginSessionAndFile(t *testing.T) {
+	w := testWorkbench(t)
+	o := w.settings.Outputs[1]
+	o.Plugin = map[string]any{"tab-indent": map[string]any{"mode": "tabs"}}
+	w.settings.Outputs[1] = o
+	data, err := encodeWorkspace(w.settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored, err := decodeWorkspace(data)
+	if err != nil || !reflect.DeepEqual(restored.Outputs[1].Plugin, o.Plugin) {
+		t.Fatalf("plugin roundtrip: %v", err)
+	}
+	if err := os.WriteFile("plugins.yaml", []byte("tab-indent: {mode: tabs}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	o.Plugin = "plugins.yaml"
+	w.settings.Outputs[1] = o
+	args, err := w.pluginArgs(0, []string{"-y"})
+	if err != nil || len(args) != 3 || !strings.Contains(args[2], "tabs") {
+		t.Fatalf("plugin file: %v %v", args, err)
+	}
+}
+
+func TestOptionsShortcutUsesFocusedPane(t *testing.T) {
+	w := testWorkbench(t)
+	w.settings.Count = 2
+	for _, kind := range []string{"output", "format", "pane-config"} {
+		w.setFocus(workFocus{kind, 1})
+		w.Update(tea.KeyMsg{Type: tea.KeyCtrlO})
+		if w.sidebar != "output" || w.active != 1 || w.focus.kind != "side" {
+			t.Fatalf("%s did not open output 2 options", kind)
+		}
+		w.Update(tea.KeyMsg{Type: tea.KeyCtrlO})
+		if w.sidebar != "" || w.focus != (workFocus{"output", 1}) {
+			t.Fatal("Ctrl-O did not close output options")
+		}
+	}
+	for _, kind := range []string{"input", "config"} {
+		w.setFocus(workFocus{kind: kind})
+		w.Update(tea.KeyMsg{Type: tea.KeyCtrlO})
+		if w.sidebar != "global" {
+			t.Fatalf("%s did not open global options", kind)
+		}
+		w.Update(tea.KeyMsg{Type: tea.KeyCtrlO})
+		if w.sidebar != "" {
+			t.Fatal("global options did not toggle closed")
+		}
+	}
+}
+
+func TestDropdownAnchors(t *testing.T) {
+	w := testWorkbench(t)
+	w.width, w.height = 180, 60
+	w.openSide("global")
+	w.geometry()
+	for _, row := range []int{2, 3} {
+		w.globalRow = row
+		w.activateSide()
+		r := w.menuRect()
+		if r.y != w.sideRect.y+3+row {
+			t.Fatalf("global row %d: %+v", row, r)
+		}
+	}
+	w.menu = ""
+	w.openSide("output")
+	w.geometry()
+	for _, index := range []int{0, len(tuiBooleans) + 1, len(tuiBooleans) + 2, len(tuiBooleans) + 3} {
+		w.panes[w.active].editor.controls.selected = index
+		w.scroll = 2
+		w.activateSide()
+		r := w.menuRect()
+		want := w.sideRect.y + 3 + w.outputControlRow(index) - w.scroll
+		if r.y != want {
+			t.Fatalf("output control %d: got %d want %d", index, r.y, want)
+		}
+		w.menu = ""
+	}
+	w.menu = "format"
+	r := w.menuRect()
+	if r.y != w.panes[w.active].rect.y+2 {
+		t.Fatal("format anchor", r)
+	}
+	w.menu = "plugin"
+	w.pluginUI.control = pluginControl{choices: []string{"one", "two"}}
+	w.panes[w.active].editor.controls.selected = len(tuiBooleans) + 3
+	anchor := w.sideRect.y + 2 + w.outputControlRow(len(tuiBooleans)+3) - w.scroll
+	w.height = anchor + 4
+	r = w.menuRect()
+	if r.y+r.h != anchor {
+		t.Fatal("menu should open above button", r, anchor)
+	}
+}
+
+func TestOutputToInput(t *testing.T) {
+	for _, live := range []bool{false, true} {
+		for _, key := range []tea.KeyType{tea.KeyCtrlG} {
+			for _, raw := range []string{"", "name: value\nlist:\n- one\n- two\n"} {
+				w := testWorkbench(t)
+				w.settings.Live = live
+				w.settings.Count = 2
+				w.base.input.SetValue("old input")
+				w.panes[0].setContent("wrong output")
+				w.panes[1].setContent(raw)
+				w.setFocus(workFocus{"output", 1})
+				revision := w.revision
+				_, cmd := w.Update(tea.KeyMsg{Type: key})
+				if w.base.input.Value() != raw || w.focus.kind != "input" {
+					t.Fatal("output was not copied and focused", w.base.input.Value())
+				}
+				if cmd == nil || w.revision != revision+1 {
+					t.Fatal("input change was not scheduled")
+				}
+				for i := 0; i < 2; i++ {
+					if w.panes[i].status != "Stale" {
+						t.Fatal("output not marked stale")
+					}
+				}
+				_, run := w.Update(workTick(w.revision))
+				if (run != nil) != live {
+					t.Fatal("live/manual run behavior changed")
+				}
+				w.stop()
+			}
+		}
+	}
+}
+
+func TestOutputToInputNavigation(t *testing.T) {
+	for _, focus := range []string{"input", "format", "pane-config", "output"} {
+		w := testWorkbench(t)
+		w.base.input.SetValue("keep input")
+		w.panes[0].setContent("output")
+		w.setFocus(workFocus{focus, 0})
+		key := tea.KeyTab
+		if focus == "output" {
+			key = tea.KeyShiftTab
+		}
+		w.Update(tea.KeyMsg{Type: key})
+		if w.base.input.Value() != "keep input" || w.focus.kind == focus {
+			t.Fatal("navigation changed", focus, w.focus)
+		}
+	}
+	for _, overlay := range []string{"modal", "menu"} {
+		w := testWorkbench(t)
+		w.base.input.SetValue("keep input")
+		w.panes[0].setContent("output")
+		w.setFocus(workFocus{"output", 0})
+		if overlay == "modal" {
+			w.modal = "message"
+		} else {
+			w.menu = "count"
+		}
+		w.Update(tea.KeyMsg{Type: tea.KeyCtrlG})
+		if w.base.input.Value() != "keep input" {
+			t.Fatal("copied through overlay", overlay)
+		}
+	}
+}
+
+func TestOutputTabDisplay(t *testing.T) {
+	w := testWorkbench(t)
+	p := &w.panes[0]
+	p.view.Width = 20
+	p.view.Height = 5
+	raw := "a:\n\tb:\n\t\tc: 1\n"
+	p.setContent(raw)
+	view := ansi.Strip(p.view.View())
+	if !strings.Contains(view, "⟶ b:") || !strings.Contains(view, "⟶ ⟶ c: 1") {
+		t.Fatal("missing output tab markers", view)
+	}
+	p.view.Width = 5
+	p.setContent(p.rawOutput)
+	if p.rawOutput != raw {
+		t.Fatal("display modified raw output")
+	}
+	for _, line := range strings.Split(p.view.View(), "\n") {
+		if ansi.StringWidth(line) > 5 {
+			t.Fatal("expanded tabs exceeded viewport width", line)
+		}
+	}
+	w.setFocus(workFocus{kind: "output"})
+	w.Update(tea.KeyMsg{Type: tea.KeyCtrlG})
+	if w.base.input.Value() != raw {
+		t.Fatal("copy to input lost literal tabs")
+	}
+}
+
+func TestTabTraversesAllOutputs(t *testing.T) {
+	for _, key := range []tea.KeyType{tea.KeyTab, tea.KeyShiftTab} {
+		w := testWorkbench(t)
+		w.settings.Count = 3
+		w.base.input.SetValue("keep input")
+		w.setFocus(workFocus{kind: "input"})
+		seen := map[int]bool{}
+		for i := 0; i < len(w.targets()); i++ {
+			w.Update(tea.KeyMsg{Type: key})
+			if w.focus.kind == "output" {
+				seen[w.focus.slot] = true
+			}
+		}
+		if len(seen) != 3 || w.focus.kind != "input" {
+			t.Fatal("Tab did not cycle through every output", seen, w.focus)
+		}
+		if w.base.input.Value() != "keep input" {
+			t.Fatal("Tab changed input")
+		}
+	}
+}
+
+func TestControlTInsertsHardTab(t *testing.T) {
+	w := testWorkbench(t)
+	w.base.input.SetValue("ab")
+	w.base.input.SetCursor(1)
+	w.setFocus(workFocus{kind: "input"})
+	revision := w.revision
+	_, cmd := w.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
+	if w.base.input.Value() != "a\tb" || cmd == nil || w.revision != revision+1 {
+		t.Fatal("hard tab was not inserted", w.base.input.Value())
+	}
+	w.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
+	if w.base.input.Value() != "a\txb" {
+		t.Fatal("cursor did not advance past tab", w.base.input.Value())
+	}
+	w.Update(tea.KeyMsg{Type: tea.KeyTab})
+	if w.focus.kind != "output" || w.base.input.Value() != "a\txb" {
+		t.Fatal("Tab navigation changed")
+	}
+	w.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
+	if w.base.input.Value() != "a\txb" {
+		t.Fatal("Ctrl-T changed input from output")
+	}
+	w.setFocus(workFocus{kind: "input"})
+	w.menu = "count"
+	w.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
+	if w.base.input.Value() != "a\txb" {
+		t.Fatal("Ctrl-T inserted through menu")
+	}
+}
+
+func TestPanePrefixFocus(t *testing.T) {
+	for _, sidebar := range []string{"help", "global", "output"} {
+		for pane := 0; pane <= 6; pane++ {
+			w := testWorkbench(t)
+			w.settings.Count = 6
+			w.openSide(sidebar)
+			before := w.base.input.Value()
+			w.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
+			if !w.panePending {
+				t.Fatal("prefix not active")
+			}
+			w.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{rune('0' + pane)}})
+			want := workFocus{kind: "input"}
+			if pane > 0 {
+				want = workFocus{kind: "output", slot: pane - 1}
+			}
+			if w.focus != want || w.panePending || w.base.input.Value() != before {
+				t.Fatal(sidebar, pane, w.focus)
+			}
+		}
+	}
+	w := testWorkbench(t)
+	w.settings.Count = 1
+	w.setFocus(workFocus{kind: "input"})
+	w.base.input.SetValue("")
+	for _, key := range []tea.KeyMsg{
+		{Type: tea.KeyEsc},
+		{Type: tea.KeyRunes, Runes: []rune{'6'}},
+	} {
+		w.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
+		w.Update(key)
+		if w.panePending || w.focus.kind != "input" || w.base.input.Value() != "" {
+			t.Fatal("cancellation or missing output changed input")
+		}
+	}
+	w.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
+	w.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
+	if w.panePending || w.base.input.Value() != "x" {
+		t.Fatal("normal key swallowed")
+	}
+	w.menu = "count"
+	w.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
+	if w.panePending {
+		t.Fatal("prefix activated inside menu")
+	}
+}
