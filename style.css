@@ -23,6 +23,7 @@ h2 { font-size: 1.1rem; margin: 0 0 .75rem; }
 #editor { height: 65vh; }
 .cm-editor { height: 100%; background: #21111f; color: #eee; }
 .cm-scroller { overflow: auto; }
+.cm-editor .cm-gutters { background: #241a22; color: #a899a4; border-right: 1px solid #594350; }
 footer { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .5rem; }
 [role=alert] { color: #ff9d9d; white-space: pre-wrap; }
 
