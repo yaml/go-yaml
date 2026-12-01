@@ -3,24 +3,166 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>go-yaml workbench</title>
+  <title>go-yaml CLI</title>
   <link rel="stylesheet" href="./app.css">
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
   <header>
-    <strong>go-yaml</strong>
-    <select id="actions" aria-label="Actions"><option value="">Actions</option></select>
-    <button id="copy">Copy</button><button id="paste">Paste</button>
-    <button id="import">Import session</button><button id="export">Export session</button>
-    <button id="resume" hidden>Resume</button>
-    <span id="status" role="status">Loading workbench...</span>
+    <nav aria-label="CLI actions">
+      <div class="nav-group">
+        <button id="session-menu-button" popovertarget="session-menu"></button>
+        <div id="session-menu" popover>
+          <button id="import">Import session</button>
+          <button id="export">Export session</button>
+        </div>
+      </div>
+      <div id="actions" class="nav-group"></div>
+      <div class="nav-group"><button id="settings"></button></div>
+      <div id="help-actions" class="nav-group"></div>
+    </nav>
+    <span id="status" role="status">Loading CLI...</span>
   </header>
-  <main id="terminal" aria-label="YAML workbench"></main>
+  <main id="terminal" aria-label="YAML CLI"></main>
+  <dialog id="help-dialog" aria-labelledby="help-title">
+    <div class="help-heading">
+      <h2 id="help-title">go-yaml Broswer CLI Guide</h2>
+      <button id="help-close" autofocus>Close</button>
+    </div>
+    <div class="help-content" tabindex="0" aria-label="CLI guide contents">
+      <p>This is the browser version of the go-yaml CLI, a tool for exploring
+        how YAML is read and written. It brings the CLI's interactive interface
+        into a web page: edit one input and compare up to six independently
+        configured outputs. Processing happens in your browser; your YAML is
+        not sent to a processing server.</p>
+
+      <h3>Run the CLI locally</h3>
+      <p>Clone the repository, build the CLI, and run it from the repository
+        directory:</p>
+      <pre><code>git clone https://github.com/yaml/go-yaml.git
+cd go-yaml
+make cli
+./go-yaml</code></pre>
+      <p>The build installs the required Go toolchain automatically.
+        Running <code>./go-yaml</code> without arguments opens the interactive
+        terminal CLI. You can also use the CLI directly with files or
+        piped input:</p>
+      <pre><code>./go-yaml --help
+./go-yaml -J example.yaml</code></pre>
+      <p>The second command reads a YAML file and writes pretty-printed JSON.
+        The terminal and browser interfaces share their pane controls,
+        processing behavior, and session YAML format.</p>
+
+      <h3>Start with input, compare outputs</h3>
+      <ol>
+        <li>Type or paste in INPUT, or open the input in the editor with
+          the pencil button.</li>
+        <li>Choose a format from an output pane's dropdown: YAML, preserved YAML,
+          JSON, tokens, events, or nodes. Detailed variants expose more information.</li>
+        <li>Open that output's Options to adjust formatting, loading behavior,
+          and plugins. Each output keeps its own settings.</li>
+      </ol>
+      <p>Outputs update automatically as you edit, and mouse support is always
+        enabled. The top Options button inside the terminal controls pane count
+        and layout. Errors appear in the affected output.</p>
+      <p>To process a result again, focus its output pane and press
+        <kbd>Ctrl-G</kbd> to give that output to INPUT.</p>
+
+      <h3>Navigate and arrange panes</h3>
+      <p>Click panes and controls, or use <kbd>Tab</kbd> and
+        <kbd>Shift-Tab</kbd> to navigate. <kbd>Enter</kbd> or <kbd>Space</kbd>
+        activates a control. <kbd>Escape</kbd> closes a menu or side pane.
+        Scroll with the mouse wheel or <kbd>Page Up</kbd>/<kbd>Page Down</kbd>.</p>
+      <p>Focus panes with <kbd>Ctrl-P</kbd>, followed by the pane number:
+        0 for INPUT, or 1 through 6 for an existing OUTPUT pane.</p>
+      <p>At portrait phone widths, INPUT sits above the selected output. Use the output title dropdown
+        to switch between configured outputs. In phone landscape view, the two
+        panes sit side by side. Help and Options
+        fill the terminal area; tap Close to return to the panes.</p>
+      <p>Next layout cycles through arrangements. Maximize expands the focused
+        pane and toggles back. Removing an output pane discards its settings.</p>
+
+      <h3>Options and plugins</h3>
+      <p>Checkboxes distinguish explicit true, explicit false, and an inherited
+        default. Plugin dropdowns also let you choose the default without fixing
+        its current value. Controls appear when they apply to the selected
+        implementation and mode.</p>
+      <p>The Option settings and Plugin settings menus at the ends of their
+        sections can copy settings to other outputs or import/export settings
+        files. When exporting, select an existing file to preserve its other
+        section, or choose New file. The result downloads as a new file.</p>
+      <p>Use Edit session YAML for settings beyond the visual controls, including
+        inline plugin data. Filesystem references, plugin imports, external
+        compiled plugins are unavailable in the
+        browser. Imported sessions retain these settings, but affected outputs
+        report why they cannot run.</p>
+
+      <h3>Edit, copy, and paste</h3>
+      <p>The pencil icon opens the focused pane in an
+        editor. Choose Normal or Vim from the Mode dropdown. Normal is the
+        default, and your choice is remembered in this browser.
+        INPUT and settings are editable; output and Help are read-only
+        previews. In Vim mode, press <kbd>i</kbd> to insert text and <kbd>Escape</kbd> to return
+        to normal mode.</p>
+      <p>Save, <code>:w</code>, <code>:wq</code>, and <code>:x</code> save and
+        close. Cancel or <code>:q!</code> discards edits; <code>:q</code> closes
+        an unchanged editor. Invalid session YAML stays open with an error.</p>
+      <p>Use your browser's copy and paste commands. Hold Shift to select
+        terminal text while mouse support is enabled.</p>
+
+      <h3>Share sessions</h3>
+      <p>Click [Share] beside [Help] to copy a snapshot link. Paste a share link
+        by itself into INPUT in the browser or terminal to load its session.
+        Opening the link loads it ahead of your saved session. Anyone with the
+        link can read its input and settings; no upload is required.</p>
+      <p>Long links may be truncated by sharing apps. Use Export session for
+        larger sessions. External files and resolved environment values are
+        not embedded in the link.</p>
+      <p>Alias-data uses a simulated browser environment:
+        HOME=/home/yaml, PATH=/usr/local/bin:/usr/bin:/bin, USER=yaml,
+        TMPDIR=/tmp, EDITOR=vim. The terminal uses your real environment.</p>
+      <h3>Save and exchange sessions</h3>
+      <p>Sessions autosave in this browser for this site path. Import session and
+        Export session in the hamburger menu exchange YAML files with the terminal version of the
+        CLI. Export a file for a durable copy: clearing browser storage
+        removes saved sessions.</p>
+      <p>If storage is unavailable, you can keep working and export your session, but it may
+        not survive closing or reloading the page.</p>
+      <p>Show CLI command produces a command for running the active output's
+        configuration with the native <code>go-yaml</code> CLI.</p>
+
+      <h3>Keyboard shortcuts</h3>
+      <p>Hover over toolbar icons for their names and shortcuts. Some browsers
+        reserve keys such as <kbd>Ctrl-T</kbd> or <kbd>Ctrl-N</kbd>; use the
+        matching icon when a browser intercepts a shortcut.</p>
+      <dl class="help-shortcuts">
+        <dt>Ctrl-G</dt><dd>Give focused output to input (keyboard only)</dd>
+        <dt>Ctrl-H</dt><dd>Show the compact TUI help pane</dd>
+        <dt>Ctrl-L</dt><dd>Next layout configuration</dd>
+        <dt>Ctrl-O</dt><dd>Open option settings for the current focus</dd>
+        <dt>Ctrl-R</dt><dd>Run visible outputs</dd>
+        <dt>Ctrl-S</dt><dd>Show CLI command for the active output</dd>
+        <dt>Ctrl-T</dt><dd>Insert a hard tab in input</dd>
+        <dt>Ctrl-V</dt><dd>Paste</dd>
+        <dt>Ctrl-X</dt><dd>Toggle maximized pane</dd>
+        <dt>Ctrl-P, then 0</dt><dd>Focus INPUT</dd>
+        <dt>Ctrl-P, then 1–6</dt><dd>Focus the matching OUTPUT pane</dd>
+      </dl>
+      <p>The browser Help icon opens this guide. <kbd>Ctrl-H</kbd> continues to
+        open the smaller help pane inside the terminal.</p>
+    </div>
+  </dialog>
   <dialog id="editor-dialog">
-    <h2 id="editor-title">Editor</h2><div id="editor"></div>
+    <div class="editor-heading">
+      <h2 id="editor-title">Editor</h2>
+      <label>Mode <select id="editor-mode">
+        <option value="normal">Normal</option>
+        <option value="vim">Vim</option>
+      </select></label>
+    </div>
+    <div id="editor"></div>
     <p id="editor-error" role="alert"></p>
-    <footer><button id="apply">Apply</button><button id="cancel">Cancel</button></footer>
+    <footer><button id="apply">Save</button><button id="cancel">Cancel</button></footer>
   </dialog>
   <dialog id="file-dialog">
     <h2 id="file-title">Settings file</h2>
