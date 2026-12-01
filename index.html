@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>go-yaml workbench</title>
+  <link rel="stylesheet" href="./app.css">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header>
+    <strong>go-yaml</strong>
+    <select id="actions" aria-label="Actions"><option value="">Actions</option></select>
+    <button id="copy">Copy</button><button id="paste">Paste</button>
+    <button id="import">Import session</button><button id="export">Export session</button>
+    <button id="resume" hidden>Resume</button>
+    <span id="status" role="status">Loading workbench...</span>
+  </header>
+  <main id="terminal" aria-label="YAML workbench"></main>
+  <dialog id="editor-dialog">
+    <h2 id="editor-title">Editor</h2><div id="editor"></div>
+    <p id="editor-error" role="alert"></p>
+    <footer><button id="apply">Apply</button><button id="cancel">Cancel</button></footer>
+  </dialog>
+  <dialog id="file-dialog">
+    <h2 id="file-title">Settings file</h2>
+    <p id="file-hint"></p>
+    <input id="file-input" type="file" accept=".yaml,.yml,.txt">
+    <footer><button id="file-new">New file</button><button id="file-cancel">Cancel</button></footer>
+    <p id="file-error" role="alert"></p>
+  </dialog>
+  <script src="./wasm_exec.js"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

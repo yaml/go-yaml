@@ -1,0 +1,18 @@
+:root { color-scheme: dark; font: 14px system-ui, sans-serif; background: #240d20; color: #eee; }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+header { display: flex; align-items: center; gap: .5rem; padding: .5rem; flex-wrap: wrap; }
+button, select { font: inherit; border: 1px solid #776272; border-radius: 3px; padding: .3rem .6rem; background: #33242f; color: #eee; }
+button:focus-visible, select:focus-visible { outline: 2px solid #00d7ff; }
+button { cursor: pointer; }
+#status { color: #ffdc66; flex: 1; }
+#terminal { flex: 1; min-height: 0; padding: 4px; }
+.xterm { height: 100%; }
+dialog { width: min(95vw, 1200px); background: #241a22; color: #eee; border: 1px solid #00d7ff; }
+dialog::backdrop { background: #000a; }
+h2 { font-size: 1.1rem; margin: 0 0 .75rem; }
+#editor { height: 65vh; }
+.cm-editor { height: 100%; background: #21111f; color: #eee; }
+.cm-scroller { overflow: auto; }
+footer { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .5rem; }
+[role=alert] { color: #ff9d9d; white-space: pre-wrap; }
