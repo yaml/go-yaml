@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>go-yaml CLI</title>
-  <link rel="stylesheet" href="./app.css?v=295d41d29543f1d5c121">
-  <link rel="stylesheet" href="./style.css?v=295d41d29543f1d5c121">
+  <link rel="stylesheet" href="./app.css?v=a6f38a216af7f04a1b43">
+  <link rel="stylesheet" href="./style.css?v=a6f38a216af7f04a1b43">
 </head>
 <body>
   <header>
@@ -146,14 +146,14 @@ make cli
   <dialog id="editor-dialog">
     <div class="editor-heading">
       <h2 id="editor-title">Editor</h2>
-      <label>Mode <select id="editor-mode">
+      <select id="editor-mode" aria-label="Editor mode">
         <option value="normal">Normal</option>
         <option value="vim">Vim</option>
-      </select></label>
+      </select>
+      <div class="editor-actions"><button id="apply">Save</button><button id="cancel">Cancel</button></div>
     </div>
     <div id="editor"></div>
     <p id="editor-error" role="alert"></p>
-    <footer><button id="apply">Save</button><button id="cancel">Cancel</button></footer>
   </dialog>
   <dialog id="file-dialog">
     <h2 id="file-title">Settings file</h2>
@@ -173,7 +173,7 @@ make cli
       if (status) status.textContent = 'Unable to start CLI: ' + String(event.reason);
     });
   </script>
-  <script src="./wasm_exec.js?v=295d41d29543f1d5c121"></script>
-  <script type="module" src="./app.js?v=295d41d29543f1d5c121"></script>
+  <script src="./wasm_exec.js?v=a6f38a216af7f04a1b43"></script>
+  <script type="module" src="./app.js?v=a6f38a216af7f04a1b43"></script>
 </body>
 </html>

@@ -41,7 +41,8 @@ footer { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .5rem
 .help-shortcuts dt { font-family: monospace; }
 .help-shortcuts dd { margin: 0; }
 
-.editor-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: .75rem; }
+.editor-heading { display: flex; align-items: center; gap: .5rem; margin-bottom: .75rem; }
+.editor-actions { display: flex; gap: .5rem; margin-left: auto; }
 .editor-heading h2 { margin: 0; }
 
 
