@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>go-yaml CLI</title>
-  <link rel="stylesheet" href="./app.css?v=83575285eca7b659633e">
-  <link rel="stylesheet" href="./style.css?v=83575285eca7b659633e">
+  <link rel="stylesheet" href="./app.css?v=2fc5039968ddef438c19">
+  <link rel="stylesheet" href="./style.css?v=2fc5039968ddef438c19">
 </head>
 <body>
   <header>
@@ -18,7 +18,6 @@
         </div>
       </div>
       <div id="actions" class="nav-group"></div>
-      <div class="nav-group"><button id="settings"></button></div>
       <div id="help-actions" class="nav-group"></div>
     </nav>
     <span id="status" role="status">Loading CLI...</span>
@@ -93,7 +92,8 @@ make cli
         sections can copy settings to other outputs or import/export settings
         files. When exporting, select an existing file to preserve its other
         section, or choose New file. The result downloads as a new file.</p>
-      <p>Use Edit session YAML for settings beyond the visual controls, including
+      <p>Focus an Options pane and use the pencil button to edit settings beyond
+        the visual controls, including
         inline plugin data. Filesystem references, plugin imports, external
         compiled plugins are unavailable in the
         browser. Imported sessions retain these settings, but affected outputs
@@ -184,7 +184,7 @@ make cli
       if (status) status.textContent = 'Unable to start CLI: ' + String(event.reason);
     });
   </script>
-  <script src="./wasm_exec.js?v=83575285eca7b659633e"></script>
-  <script type="module" src="./app.js?v=83575285eca7b659633e"></script>
+  <script src="./wasm_exec.js?v=2fc5039968ddef438c19"></script>
+  <script type="module" src="./app.js?v=2fc5039968ddef438c19"></script>
 </body>
 </html>
