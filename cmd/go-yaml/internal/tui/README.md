@@ -287,7 +287,8 @@ Every control change reruns the affected output, even with Live run disabled.
 
 Use Ctrl-V anywhere in Options to edit the session YAML, including plugin
 settings not represented by controls.
-Alias-Data supports `data` mappings and `env` selectors there:
+Alias-Data's visual `env` selector offers default (false), true, and false.
+Use the editor for `data` mappings and all valid `env` selectors:
 
 ```yaml
 plugins:

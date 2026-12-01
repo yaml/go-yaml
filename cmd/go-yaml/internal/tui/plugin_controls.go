@@ -53,6 +53,7 @@ func pluginFields(api string) []pluginControl {
 	case "alias-data":
 		add("stream", "default", "true", "false")
 		add("path", "default", "true", "false")
+		add("env", "default", "true", "false")
 		add("file")
 	case "merge-key":
 		add("multiple", "default", "error", "combine")
@@ -415,9 +416,9 @@ func (w *workbench) setPluginValue(value string) tea.Cmd {
 				}
 				cfg[c.field] = n
 			}
-		case (c.field == "stream" || c.field == "path") && value == "true":
+		case (c.field == "stream" || c.field == "path" || c.field == "env") && value == "true":
 			cfg[c.field] = true
-		case (c.field == "stream" || c.field == "path") && value == "false":
+		case (c.field == "stream" || c.field == "path" || c.field == "env") && value == "false":
 			cfg[c.field] = false
 		default:
 			cfg[c.field] = value
@@ -715,7 +716,7 @@ func pluginFieldDefault(api, field string, cfg map[string]any) string {
 			return "document"
 		}
 	case "alias-data":
-		if field == "path" {
+		if field == "path" || field == "env" {
 			return "false"
 		}
 		if field == "stream" {

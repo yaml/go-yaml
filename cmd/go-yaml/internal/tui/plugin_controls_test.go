@@ -511,7 +511,7 @@ func TestPluginDependentControls(t *testing.T) {
 		{"spaces load", "tab-indent", map[string]any{"load": "spaces"}, []string{"mode", "load", "dump"}},
 		{"tabs load", "tab-indent", map[string]any{"load": "tabs", "auto": "stream"}, []string{"mode", "load", "dump"}},
 		{"limits", "loader-limits", true, []string{"depth", "alias"}},
-		{"aliases", "alias-data", map[string]any{"path": true, "stream": false}, []string{"stream", "path", "file"}},
+		{"aliases", "alias-data", map[string]any{"path": true, "stream": false}, []string{"stream", "path", "env", "file"}},
 		{"merge", "merge-key", true, []string{"multiple", "conflicts"}},
 		{"parser", "yaml-parser", "go-yaml", nil},
 	} {
@@ -536,6 +536,43 @@ func TestPluginDependentControls(t *testing.T) {
 			if pluginFieldApplies(api, field.field, map[string]any{"name": "custom"}) {
 				t.Fatal("built-in field offered for custom implementation", api, field.field)
 			}
+		}
+	}
+}
+
+func TestAliasEnvironmentControl(t *testing.T) {
+	w := testWorkbench(t)
+	o := w.settings.Outputs[1]
+	o.Plugin = map[string]any{"alias-data": map[string]any{
+		"env": []any{"HOME", "USER"},
+	}}
+	w.settings.Outputs[1] = o
+	var control pluginControl
+	for _, c := range w.pluginControls() {
+		if c.api == "alias-data" && c.field == "env" {
+			control = c
+		}
+	}
+	if !reflect.DeepEqual(control.choices, []string{"default (false)", "false", "true"}) {
+		t.Fatal("unexpected environment choices", control)
+	}
+	// Editing another field must preserve the editor's environment selector.
+	w.pluginUI.control = pluginControl{api: "alias-data", field: "path"}
+	w.setPluginValue("true")
+	cfg := w.settings.Outputs[1].Plugin.(map[string]any)["alias-data"].(map[string]any)
+	if !reflect.DeepEqual(cfg["env"], []any{"HOME", "USER"}) {
+		t.Fatal("environment selector lost", cfg)
+	}
+	w.pluginUI.control = control
+	for _, value := range []string{"true", "false", "default (false)"} {
+		w.setPluginValue(value)
+		cfg = w.settings.Outputs[1].Plugin.(map[string]any)["alias-data"].(map[string]any)
+		if value == "default (false)" {
+			if _, exists := cfg["env"]; exists {
+				t.Fatal("default retained an override", cfg)
+			}
+		} else if cfg["env"] != (value == "true") {
+			t.Fatal("environment option is not the selected boolean", cfg)
 		}
 	}
 }
