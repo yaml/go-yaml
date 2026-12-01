@@ -9,7 +9,16 @@ explicit control over formatting and behavior.
 Use the same processing pipeline from Go or from the `go-yaml` command.
 Maintained by the [YAML organization](https://github.com/yaml).
 
-[Get started](#get-started) · [CLI](#the-go-yaml-cli) ·
+**[Try the go-yaml CLI in your browser](https://yaml.github.io/go-yaml/)**
+
+Edit YAML and compare up to six outputs, including formatted YAML, JSON,
+tokens, and nodes.
+Explore options and plugins, then share your session with a URL that also opens
+in the terminal CLI.
+No installation is needed; YAML processing runs in your browser.
+
+[Get started](#get-started) ·
+[Browser CLI](https://yaml.github.io/go-yaml/) · [CLI](#the-go-yaml-cli) ·
 [Options](#options-that-fit-your-application) ·
 [Plugins](#plugins-extend-go-yamls-capabilities) ·
 [Documentation](#documentation) · [Migration](docs/v3-to-v4-migration.md)
@@ -92,6 +101,12 @@ See the [runnable examples](example/README.md) and
 The CLI exposes the library's scanner, parser, node tree, and output formats.
 Use it to inspect configuration, explore options, compare behavior, and make
 bug reports reproducible.
+
+[Open the browser CLI](https://yaml.github.io/go-yaml/) to try the interactive
+interface immediately, or install the terminal CLI below.
+The browser and terminal share the same Go TUI and YAML processor.
+See the [browser guide](cmd/go-yaml/web/README.md) for session sharing,
+keyboard controls, and browser-specific behavior.
 
 ```bash
 go install go.yaml.in/yaml/v4/cmd/go-yaml@latest
