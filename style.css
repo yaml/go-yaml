@@ -55,3 +55,6 @@ footer { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .5rem
 #repository-link { position: fixed; z-index: 1; color: transparent; cursor: pointer; }
 #repository-link:hover { border-bottom: 1px solid #00d7ff; }
 #repository-link:focus-visible { outline: 2px solid #00d7ff; }
+
+.cm-hardTab { position: relative; }
+.cm-hardTab::before { content: "⟶"; position: absolute; left: 0; pointer-events: none; color: #a899a4; }
