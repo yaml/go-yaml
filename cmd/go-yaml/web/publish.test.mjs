@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
-import {publish} from './publish.mjs';
+import {publish, pagesURL} from './publish.mjs';
 
 test('Pages publishing preserves history and CNAME and rejects failures', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'yaml-pages-test-'));
@@ -26,7 +26,8 @@ test('Pages publishing preserves history and CNAME and rejects failures', async 
     await fs.writeFile(path.join(checkout, 'CNAME'), 'yaml.example.invalid');
     git(checkout, 'add', 'CNAME'); git(checkout, 'commit', '-qm', 'Configure test custom domain'); git(checkout, 'push', '-q');
     await fs.rm(path.join(site, 'stale.js')); await fs.writeFile(path.join(site, 'index.html'), 'updated');
-    await publish({root, site});
+    assert.match(await publish({root, site}), /\nhttps:\/\/yaml\.example\.invalid\/$/);
+    assert.equal(await publish({root, site}), 'Site is unchanged\nhttps://yaml.example.invalid/');
     assert.equal(git(remote, 'show', 'gh-pages:CNAME'), 'yaml.example.invalid');
     assert.equal(git(remote, 'show', 'gh-pages:index.html'), 'updated');
     assert.throws(() => git(remote, 'show', 'gh-pages:stale.js'));
@@ -70,4 +71,13 @@ test('Pages publishing accepts environment identities without user.name', async 
     }
     await fs.rm(dir, {recursive: true, force: true});
   }
+});
+
+
+test('Pages URLs follow GitHub remotes and custom domains', () => {
+  assert.equal(pagesURL('git@github.com:yaml/go-yaml'), 'https://yaml.github.io/go-yaml/');
+  assert.equal(pagesURL('https://github.com/ingydotnet/go-yaml.git'), 'https://ingydotnet.github.io/go-yaml/');
+  assert.equal(pagesURL('ssh://git@github.com/demo/demo.github.io.git'), 'https://demo.github.io/');
+  assert.equal(pagesURL('git@github.com:yaml/go-yaml', 'yaml.example.org\n'), 'https://yaml.example.org/');
+  assert.equal(pagesURL('/tmp/local.git'), '');
 });

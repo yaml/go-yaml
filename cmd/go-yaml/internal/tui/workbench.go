@@ -313,7 +313,7 @@ func (w *workbench) setFocus(f workFocus) {
 
 func (w *workbench) targets() []workFocus {
 	if w.phoneLayout() && w.sidebar != "" {
-		return []workFocus{{kind: "side"}, {kind: "config"}, {kind: "help"}}
+		return []workFocus{{kind: "side"}, {kind: "config"}, {kind: "help"}, {kind: "share"}}
 	}
 	var targets []workFocus
 	if w.sidebar != "" {
@@ -333,7 +333,7 @@ func (w *workbench) targets() []workFocus {
 			targets = append(targets, workFocus{k, slot})
 		}
 	}
-	return append(targets, workFocus{kind: "config"}, workFocus{kind: "help"})
+	return append(targets, workFocus{kind: "config"}, workFocus{kind: "help"}, workFocus{kind: "share"})
 }
 
 func (w *workbench) navigate(back bool) {
@@ -636,11 +636,37 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 			}
 		}
 		return w, nil
+	case shareStatusExpired:
+		if v.generation == w.copyGeneration && w.status == v.status {
+			w.status = "Ready"
+		}
+		return w, nil
+	case shareCopyResult:
+		if v.generation != w.copyGeneration {
+			return w, nil
+		}
+		if v.err == nil {
+			w.status = "Session URL copied..."
+			if len(v.link) > 8192 {
+				w.status += " Long link; some sharing apps may truncate it."
+			}
+			status := w.status
+			return w, tea.Tick(5*time.Second, func(time.Time) tea.Msg { return shareStatusExpired{v.generation, status} })
+		} else {
+			w.status = "Session URL copy failed: " + v.err.Error()
+			w.title = "Share session - select and copy the URL"
+			w.modal = v.link
+			w.scroll = 0
+		}
+		return w, nil
 	case workCopy:
 		if v.generation == w.copyGeneration && w.modal != "" {
 			w.title = strings.ReplaceAll(w.title, "Copying command...", "Cmd copied to clipboard.")
+			if v.err == nil && strings.HasPrefix(w.title, "Share session") {
+				w.title += " - Copied"
+			}
 			if v.err != nil {
-				w.title = "Clipboard copy failed"
+				w.title += " - Clipboard copy failed"
 				w.status = v.err.Error()
 			}
 		}
@@ -737,7 +763,28 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 		w.quitPending = false
 		return w, w.mouse(v)
 	case tea.KeyMsg:
+		if v.Paste && w.focus.kind == "input" {
+			if ok, cmd := w.importShare(string(v.Runes)); ok {
+				return w, cmd
+			}
+		}
 		key := v.String()
+		if strings.HasPrefix(w.modal, "http") && strings.Contains(w.modal, "#session=v1.") {
+			switch key {
+			case "up":
+				w.scroll--
+				return w, nil
+			case "down":
+				w.scroll++
+				return w, nil
+			case "pgup":
+				w.scroll -= maxTUI(1, w.height-4)
+				return w, nil
+			case "pgdown":
+				w.scroll += maxTUI(1, w.height-4)
+				return w, nil
+			}
+		}
 		if w.panePending {
 			w.panePending = false
 			if !v.Paste && len(key) == 1 && key[0] >= '0' && key[0] <= '6' {
@@ -1033,6 +1080,8 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 			case "config":
 				w.openSide("global")
 				return w, nil
+			case "share":
+				return w, w.share()
 			case "help":
 				w.openSide("help")
 				return w, nil

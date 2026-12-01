@@ -411,3 +411,14 @@ The browser version runs the shared TUI and YAML processing locally through
 WebAssembly, with a Vim-style editor and session YAML import/export.
 Run `make cli-publish` to publish the static build through the `gh-pages` branch.
 See [the browser guide](web/README.md) for configuration, publishing, and tests.
+
+## Sharing sessions
+
+Use `[Share]` beside `[Help]` to generate and copy a session URL.
+Paste a share URL by itself into INPUT to load it without a network request.
+The imported session follows the current autosave destination.
+
+`go-yaml --share session.yaml` prints a URL, and `go-yaml --unshare URL`
+prints session YAML. Either option accepts `-` for stdin.
+Use `--share-base-url URL` to override the browser address.
+See the [browser sharing guide](web/README.md#share-sessions) for encoding, limits, and fork defaults.

@@ -284,9 +284,15 @@ func (w *workbench) View() string {
 		return w.base.configEditView()
 	}
 	if w.modal != "" {
+		if strings.HasPrefix(w.modal, "http") && strings.Contains(w.modal, "#session=v1.") {
+			lines := strings.Split(ansi.Wrap(w.modal, maxTUI(10, w.width-4), ""), "\n")
+			height := maxTUI(1, w.height-4)
+			w.scroll = minTUI(maxTUI(0, w.scroll), maxTUI(0, len(lines)-height))
+			return w.title + "\n\n" + strings.Join(lines[w.scroll:minTUI(len(lines), w.scroll+height)], "\n") + "\nUp/Down: scroll  Esc: close"
+		}
 		w.base.width, w.base.height = w.width, w.height
 		w.base.modalTitle = w.title
-		w.base.modal = w.modal + "\n\nPress any key to close"
+		w.base.modal = ansi.Wrap(w.modal, maxTUI(10, w.width-8), "") + "\n\nPress any key to close"
 		if w.pluginUI.prompt {
 			w.base.modal = w.pluginUI.input.View() + "\n\n" + w.modal
 		}
@@ -336,7 +342,7 @@ func (w *workbench) View() string {
 			}
 		}
 	}
-	put(0, 0, lipgloss.NewStyle().Foreground(lipgloss.Color("45")).Bold(true).Render("go-yaml  ")+workButton("[Options]", w.focus.kind == "config")+"  "+workButton("[Help]", w.focus.kind == "help"))
+	put(0, 0, lipgloss.NewStyle().Foreground(lipgloss.Color("45")).Bold(true).Render("go-yaml  ")+workButton("[Options]", w.focus.kind == "config")+"  "+workButton("[Help]", w.focus.kind == "help")+"  "+workButton("[Share]", w.focus.kind == "share"))
 	inputView := w.base.input.View()
 	inputOffset, inputLines := w.base.input.ScrollPosition()
 	frame(w.inputRect, "INPUT  "+workButton("[Clear]", false), paneScrollbar(inputView, w.inputRect.w-2, w.inputRect.h-3, inputOffset, inputLines), w.focus.kind == "input")
@@ -483,6 +489,9 @@ func (w *workbench) mouse(v tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 	if v.Y == 0 {
+		if v.X >= 28 && v.X < 35 {
+			return w.share()
+		}
 		if v.X >= 9 && v.X < 18 {
 			w.openSide("global")
 		}

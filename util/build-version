@@ -30,5 +30,18 @@ sub version {
     return $value;
 }
 
+my $share = $ENV{SHARE_BASE_URL} // '';
+if (!length $share) {
+    my $remote = git('remote', 'get-url', 'origin');
+    if ($remote =~ m{^(?:git\@github\.com:|https://github\.com/|ssh://git\@github\.com/)([\w.-]+)/([\w.-]+?)(?:\.git)?/?$}) {
+        my ($owner, $repo) = ($1, $2);
+        $share = "https://$owner.github.io/";
+        $share .= "$repo/" unless lc($repo) eq lc("$owner.github.io");
+    }
+}
+$share ||= 'https://yaml.github.io/go-yaml/';
+die "Invalid SHARE_BASE_URL\n" unless $share =~ m{^https?://[\w.:-]+(?:/[\w./~-]*)?$};
+print '-X go.yaml.in/yaml/v4/cmd/go-yaml/internal/tui.ShareBaseURL=',
+    $share, ' ';
 print '-X main.buildCLIVersion=', version('cmd/go-yaml/'),
     ' -X main.buildLibraryVersion=', version(''), "\n";

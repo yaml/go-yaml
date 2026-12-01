@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
@@ -7,6 +8,13 @@ const source = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(source, '../../..');
 const cache = path.join(root, '.cache/web');
 const site = path.join(cache, 'site');
+let repositoryURL = 'https://github.com/yaml/go-yaml';
+try {
+  const remote = execFileSync('git', ['remote', 'get-url', 'origin'], {cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']}).trim();
+  const match = /^(?:git@github\.com:|https:\/\/github\.com\/|ssh:\/\/git@github\.com\/)([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(remote);
+  if (match) repositoryURL = `https://github.com/${match[1]}/${match[2]}`;
+} catch {}
+
 const go = (args, env = {}) => execFileSync('go', args, {
   cwd: root, encoding: 'utf8', env: {...process.env, ...env},
 });
@@ -46,7 +54,7 @@ try {
   await fs.copyFile(path.join(goroot, 'lib/wasm/wasm_exec.js'), path.join(staging, 'wasm_exec.js'));
   const {build} = await import(path.join(cache, 'node_modules/esbuild/lib/main.js'));
   await build({entryPoints: [path.join(source, 'app.js'), path.join(source, 'worker.js')],
-    bundle: true, format: 'esm', outdir: staging, minify: true,
+    bundle: true, format: 'esm', define: {__BUILD_ID__: JSON.stringify('__GO_YAML_BUILD_ID__'), __REPOSITORY_URL__: JSON.stringify(repositoryURL)}, outdir: staging, minify: true,
     nodePaths: [path.join(cache, 'node_modules')], legalComments: 'linked'});
   for (const name of ['index.html', 'style.css']) {
     await fs.copyFile(path.join(source, name), path.join(staging, name));
@@ -83,6 +91,18 @@ try {
   }
   await fs.writeFile(path.join(staging, 'LICENSES.txt'), notices.join('\n\n'));
   await fs.writeFile(path.join(staging, '.nojekyll'), '');
+  // All runtime requests carry a deterministic version for this exact build.
+  const hash = createHash('sha256');
+  for (const name of (await fs.readdir(staging)).sort()) {
+    hash.update(name); hash.update(await fs.readFile(path.join(staging, name)));
+  }
+  const buildID = hash.digest('hex').slice(0, 20);
+  for (const name of ['app.js', 'worker.js']) {
+    const file = path.join(staging, name);
+    await fs.writeFile(file, (await fs.readFile(file, 'utf8')).replaceAll('__GO_YAML_BUILD_ID__', buildID));
+  }
+  const html = path.join(staging, 'index.html');
+  await fs.writeFile(html, (await fs.readFile(html, 'utf8')).replace(/(\.\/(?:app\.css|style\.css|wasm_exec\.js|app\.js))"/g, `$1?v=${buildID}"`));
   await fs.rm(site, {recursive: true, force: true});
   await fs.rename(staging, site);
   console.log(`Built ${site}`);

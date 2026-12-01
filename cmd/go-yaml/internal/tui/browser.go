@@ -16,6 +16,8 @@ import (
 
 // BrowserHost supplies browser services without coupling the model to JavaScript.
 type BrowserHost struct {
+	ShareLoaded      func(string)
+	ShareBase        func() string
 	PhoneOrientation func() string
 	Load             func() ([]byte, error)
 	Save             func([]byte) error
@@ -75,7 +77,12 @@ func (w *workbench) browserAction(a BrowserAction) tea.Cmd {
 		if err := w.host.Copy(text); err != nil {
 			w.status = err.Error()
 		}
+	case "share":
+		return w.share()
 	case "paste":
+		if ok, cmd := w.importShare(a.Text); ok {
+			return cmd
+		}
 		w.setFocus(workFocus{kind: "input"})
 		w.base.input.InsertString(a.Text)
 		return w.inputChanged()

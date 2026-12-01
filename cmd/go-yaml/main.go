@@ -113,6 +113,9 @@ func buildOptions(configFile string, flags []string, plugins ...string) ([]yaml.
 
 // main reads YAML from stdin, parses it, and outputs the node structure
 func main() {
+	share := flag.String("share", "", "Create share URL from session file or -")
+	unshare := flag.String("unshare", "", "Decode share URL or - to session YAML")
+	shareBase := flag.String("share-base-url", "", "Override share site address")
 	showVersion := flag.Bool("version", false, "Show CLI and library versions")
 	useTUI := flag.Bool("tui", false, "Open interactive workbench")
 
@@ -216,6 +219,51 @@ func main() {
 		return
 	}
 	flag.CommandLine.Parse(optionalSessionArgs(os.Args[1:], flag.CommandLine))
+	if *shareBase != "" {
+		tui.ShareBaseURL = *shareBase
+	}
+	if *share != "" || *unshare != "" {
+		flag.Visit(func(f *flag.Flag) {
+			if f.Name != "share" && f.Name != "unshare" && f.Name != "share-base-url" {
+				log.Fatal("conversion flags cannot be combined with other options")
+			}
+		})
+		if (*share != "" && *unshare != "") || flag.NArg() != 0 {
+			log.Fatal("conflicting conversion arguments")
+		}
+		var data []byte
+		var err error
+		if *share != "" {
+			if *share == "-" {
+				data, err = io.ReadAll(io.LimitReader(os.Stdin, (8<<20)+1))
+			} else {
+				data, err = os.ReadFile(*share)
+			}
+			if err != nil {
+				log.Fatal(err)
+			}
+			link, e := tui.ShareSession(data, tui.ShareBaseURL)
+			if e != nil {
+				log.Fatal(e)
+			}
+			fmt.Println(link)
+		} else {
+			link := *unshare
+			if link == "-" {
+				data, err = io.ReadAll(io.LimitReader(os.Stdin, 2<<20))
+				if err != nil {
+					log.Fatal(err)
+				}
+				link = string(data)
+			}
+			data, err = tui.UnshareSession(link)
+			if err != nil {
+				log.Fatal(err)
+			}
+			fmt.Print(string(data))
+		}
+		return
+	}
 	sessionSet := false
 	flag.Visit(func(f *flag.Flag) {
 		if f.Name == "session" {
@@ -240,7 +288,7 @@ func main() {
 			if _, ok := tuiOutputFormats[f.Name]; ok {
 				return
 			}
-			if f.Name == "session" || f.Name == "tui" || f.Name == "help" || f.Name == "h" {
+			if f.Name == "share-base-url" || f.Name == "session" || f.Name == "tui" || f.Name == "help" || f.Name == "h" {
 				return
 			}
 			if f.Name == "plugin" {
@@ -449,6 +497,9 @@ Configuration:
 Other Options:
   --version       Show CLI and library versions
   --tui           Open interactive workbench (also the default with no args)
+  --share FILE    Print a share URL from session YAML (- for stdin)
+  --unshare URL   Print session YAML from a share URL (- for stdin)
+  --share-base-url URL  Override the browser address for sharing
   --session [FILE] Open a named session; omit FILE for default input
   --tui -Y -J     Open TUI with up to six ordered output format flags
   -h, --help       Show this help information

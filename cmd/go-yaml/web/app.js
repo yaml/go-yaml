@@ -3,17 +3,34 @@ import {Terminal} from '@xterm/xterm';
 import {FitAddon} from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import {Compartment, EditorState} from '@codemirror/state';
-import {EditorView, keymap} from '@codemirror/view';
+import {EditorView, keymap, lineNumbers} from '@codemirror/view';
 import {defaultKeymap, history, historyKeymap} from '@codemirror/commands';
 import {yaml} from '@codemirror/lang-yaml';
 import {vim, Vim} from '@replit/codemirror-vim';
 
+const assetURL = name => {
+  const url = new URL(name, import.meta.url);
+  url.searchParams.set('v', __BUILD_ID__);
+  return url;
+};
 const $ = id => document.getElementById(id);
 const terminal = new Terminal({fontSize: 15, fontFamily: 'monospace', cursorBlink: true,
   scrollback: 0, theme: {background: '#240d20', foreground: '#eeeeee'}, allowProposedApi: false});
 const fit = new FitAddon();
 terminal.loadAddon(fit);
 terminal.open($('terminal'));
+const repositoryLink = $('repository-link');
+repositoryLink.href = __REPOSITORY_URL__;
+function positionRepositoryLink() {
+  const rect = $('terminal').querySelector('.xterm-screen').getBoundingClientRect();
+  repositoryLink.hidden = !terminal.buffer.active.getLine(0)?.translateToString(true).startsWith('go-yaml  ');
+  Object.assign(repositoryLink.style, {
+    left: `${rect.left}px`, top: `${rect.top}px`,
+    width: `${7 * rect.width / terminal.cols}px`, height: `${rect.height / terminal.rows}px`,
+  });
+}
+terminal.onRender(positionRepositoryLink);
+
 let running = false;
 let volatileSession;
 const sessionKey = `go-yaml:${new URL('.', location.href).pathname}:session`;
@@ -22,7 +39,7 @@ const action = (name, text = '') => {if (running) window.yamlAction(name, text);
 const input = text => {if (running) window.yamlInput(text);};
 const control = letter => input(String.fromCharCode(letter.charCodeAt(0) - 96));
 const refocus = () => {if (running) terminal.focus();};
-const resize = () => {fit.fit(); if (running) window.yamlResize(terminal.cols, terminal.rows);};
+const resize = () => {fit.fit(); positionRepositoryLink(); if (running) window.yamlResize(terminal.cols, terminal.rows);};
 new ResizeObserver(resize).observe($('terminal'));
 terminal.onData(input);
 terminal.attachCustomKeyEventHandler(event => {
@@ -61,9 +78,7 @@ for (const [label, key, icon] of actions) {
   button.onclick = () => {control(key); refocus();};
   $('actions').append(button);
 }
-iconButton($('settings'), 'settings', 'Edit session YAML');
 iconButton($('session-menu-button'), 'menu', 'Session menu');
-$('settings').onclick = () => action('settings');
 $('session-menu').addEventListener('beforetoggle', event => {
   if (event.newState !== 'open') return;
   const bounds = $('session-menu-button').getBoundingClientRect();
@@ -113,7 +128,7 @@ function edit(kind, text, readonly, validate) {
       return finish(apply);
     };
     editor = new EditorView({parent: $('editor'), state: EditorState.create({doc: text,
-      extensions: [editorModeConfig.of(editorMode === 'vim' ? vim() : []), history(), keymap.of([...defaultKeymap, ...historyKeymap]), yaml(),
+      extensions: [lineNumbers(), editorModeConfig.of(editorMode === 'vim' ? vim() : []), history(), keymap.of([...defaultKeymap, ...historyKeymap]), yaml(),
         EditorState.readOnly.of(readonly), EditorView.theme({}, {dark: true})]})});
     $('apply').onclick = () => finish(true);
     $('cancel').onclick = () => finish(false);
@@ -154,7 +169,7 @@ async function copy(text) {
   catch {status('Clipboard unavailable. Select and copy the preview.'); await edit('preview', text, true, () => '');}
 }
 
-const workerModule = WebAssembly.compileStreaming(fetch(new URL('./worker.wasm', import.meta.url)));
+const workerModule = WebAssembly.compileStreaming(fetch(assetURL('./worker.wasm')));
 // Handle preload failure even if no processing job has been requested yet.
 workerModule.catch(error => status(`Unable to load processor: ${error}`));
 const slots = new Map();
@@ -169,7 +184,7 @@ function run(slot, input, args, id) {
     const job = {id, resolve}; slots.set(slot, job);
     workerModule.then(module => {
       if (slots.get(slot) !== job) return;
-      const worker = new Worker(new URL('./worker.js', import.meta.url)); job.worker = worker;
+      const worker = new Worker(assetURL('./worker.js')); job.worker = worker;
       worker.onerror = event => {status(event.message); finish({text: '', error: event.message});};
       const finish = result => {if (slots.get(slot) === job) {slots.delete(slot); worker.terminate(); resolve(result);}};
       worker.onmessage = ({data}) => {if (data.ready) worker.postMessage({input, args}); else finish(data);};
@@ -177,14 +192,26 @@ function run(slot, input, args, id) {
     }).catch(error => {if (slots.get(slot) === job) {slots.delete(slot); resolve({text: '', error: String(error)});}});
   });
 }
+window.addEventListener('hashchange', () => {
+  if (running && location.hash.startsWith('#session=')) action('paste', location.href);
+});
 window.yamlBrowser = {
+  shareLoaded: link => {
+    if (location.href === link && location.hash.startsWith('#session=')) {
+      const clean = new URL(location.href);
+      clean.hash = '';
+      clean.searchParams.delete('refresh');
+      window.history.replaceState(window.history.state, '', clean.pathname + clean.search);
+    }
+  },
+ shareBase: () => location.origin + location.pathname,
   phoneOrientation: () => {
     if (matchMedia('(max-width: 600px) and (orientation: portrait)').matches) return 'portrait';
     if (matchMedia('(max-width: 1000px) and (max-height: 600px) and (orientation: landscape)').matches) return 'landscape';
     return '';
   },
   write: text => terminal.write(text), run, cancelRun, edit, file, download, copy, status,
-  load: () => {if (volatileSession !== undefined) return volatileSession; try {return localStorage.getItem(sessionKey);} catch (error) {status(`Storage unavailable: ${error}`); return null;}},
+  load: () => {if (location.hash.startsWith("#session=")) return location.href;if (volatileSession !== undefined) return volatileSession; try {return localStorage.getItem(sessionKey);} catch (error) {status(`Storage unavailable: ${error}`); return null;}},
   save: text => {volatileSession = text; try {localStorage.setItem(sessionKey, text); return '';} catch (error) {status(`Session could not be saved: ${error}`); return String(error);}},
   ready: () => {running = true; status(''); resize(); refocus();},
   stopped: () => {running = false; for (const slot of slots.keys()) cancelRun(slot); status('Session stopped. Reload the page to continue.');},
@@ -192,6 +219,6 @@ window.yamlBrowser = {
 };
 try {
   const go = new Go();
-  const result = await WebAssembly.instantiateStreaming(fetch(new URL('./ui.wasm', import.meta.url)), go.importObject);
+  const result = await WebAssembly.instantiateStreaming(fetch(assetURL('./ui.wasm')), go.importObject);
   go.run(result.instance).catch(error => status(`CLI stopped: ${error}`));
 } catch (error) {status(`Unable to load CLI: ${error}`);}

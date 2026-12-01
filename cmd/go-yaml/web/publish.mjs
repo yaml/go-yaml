@@ -4,6 +4,14 @@ import path from 'node:path';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
+export function pagesURL(remote, cname = '') {
+  if (cname.trim()) return `https://${cname.trim()}/`;
+  const match = /^(?:git@github\.com:|https:\/\/github\.com\/|ssh:\/\/git@github\.com\/)([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(remote);
+  if (!match) return '';
+  const [, owner, repo] = match;
+  return `https://${owner.toLowerCase()}.github.io/${repo.toLowerCase() === `${owner.toLowerCase()}.github.io` ? '' : repo + '/'}`;
+}
+
 export async function publish({root, site, remote = 'origin'}) {
   const git = (cwd, args, env = {}) => execFileSync('git', args, {
     cwd, encoding: 'utf8', env: {...process.env, ...env},
@@ -40,14 +48,19 @@ export async function publish({root, site, remote = 'origin'}) {
       if (!(await fs.lstat(file)).isFile()) throw new Error(`Expected a regular build artifact: ${name}`);
       await fs.copyFile(file, path.join(directory, name));
     }
+    let cname = '';
+    try {cname = await fs.readFile(path.join(directory, 'CNAME'), 'utf8');}
+    catch (error) {if (error.code !== 'ENOENT') throw error;}
+    const publishedURL = pagesURL(url, cname);
+    const report = message => publishedURL ? `${message}\n${publishedURL}` : message;
     git(directory, ['add', '--all']);
-    if (!git(directory, ['diff', '--cached', '--name-only'])) return 'Site is unchanged';
+    if (!git(directory, ['diff', '--cached', '--name-only'])) return report('Site is unchanged');
     const revision = git(root, ['rev-parse', '--short', 'HEAD']);
     git(directory, ['commit', '-q', '-m', 'Publish browser YAML CLI', '-m',
       `Publish the static browser build from source ${revision}.\nPreserve the Pages history and custom domain configuration.`], identity);
     // Normal fast-forward publication rejects concurrent updates.
     git(directory, ['push', 'destination', 'HEAD:refs/heads/gh-pages']);
-    return `Published ${git(directory, ['rev-parse', '--short', 'HEAD'])} to ${remote}/gh-pages`;
+    return report(`Published ${git(directory, ['rev-parse', '--short', 'HEAD'])} to ${remote}/gh-pages`);
   } finally {await fs.rm(directory, {recursive: true, force: true});}
 }
 

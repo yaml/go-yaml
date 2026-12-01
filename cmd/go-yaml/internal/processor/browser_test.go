@@ -14,9 +14,6 @@ func TestBrowserRejectsHostDependencies(t *testing.T) {
 		{"-y", "-C", "options.yaml"},
 		{"-y", "input.yaml"},
 		{"-y", "--plugin", "{import: plugins.yaml}"},
-		{"-y", "--plugin", "{alias-data: {env: true}}"},
-		{"-y", "--plugin", "{alias-data: {env: HOME}}"},
-		{"-y", "--plugin", "{alias-data: {env: [HOME, USER]}}"},
 		{"-y", "--plugin", "{alias-data: {file: data.yaml}}"},
 	} {
 		if _, err := BrowserRequest(args); err == nil {

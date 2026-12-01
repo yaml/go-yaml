@@ -8,6 +8,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"os"
 	"strings"
 	"syscall/js"
 
@@ -16,6 +17,10 @@ import (
 )
 
 func main() {
+	os.Clearenv()
+	for k, v := range map[string]string{"HOME": "/home/yaml", "PATH": "/usr/local/bin:/usr/bin:/bin", "USER": "yaml", "TMPDIR": "/tmp", "EDITOR": "vim"} {
+		_ = os.Setenv(k, v)
+	}
 	if err := tabindent.Register(); err != nil {
 		panic(err)
 	}

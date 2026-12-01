@@ -46,8 +46,8 @@ test('session import/export, invalid edits and unsupported plugin settings', asy
   await open(page);
   await page.getByRole('button', {name: 'Session menu'}).click();
   await page.getByRole('button', {name: 'Import session'}).click();
-  await page.locator('#file-input').setInputFiles({name: 'session.yaml', mimeType: 'application/yaml', buffer: Buffer.from('layout: columns\nlive: true\ninput: "a: b\\n"\noutputs:\n  1:\n    plugins:\n      alias-data:\n        env: true\n    format: yaml\n')});
-  await expect.poll(() => screen(page)).toContain('env is unavailable');
+  await page.locator('#file-input').setInputFiles({name: 'session.yaml', mimeType: 'application/yaml', buffer: Buffer.from('layout: columns\nlive: true\ninput: "a: b\\n"\noutputs:\n  1:\n    plugins:\n      alias-data:\n        file: missing.yaml\n    format: yaml\n')});
+  await expect.poll(() => screen(page)).toContain('file is unavailable');
   const download = page.waitForEvent('download');
   await page.getByRole('button', {name: 'Session menu'}).click();
   await page.getByRole('button', {name: 'Export session'}).click();
@@ -60,7 +60,7 @@ test('session import/export, invalid edits and unsupported plugin settings', asy
   await expect(page.locator('#editor-error')).not.toBeEmpty();
   await expect(page.locator('#editor-dialog')).toBeVisible();
   await page.locator('#cancel').click();
-  expect(await page.evaluate(key => localStorage.getItem(key), sessionKey)).toContain('env: true');
+  expect(await page.evaluate(key => localStorage.getItem(key), sessionKey)).toContain('file: missing.yaml');
 });
 
 test('browser shortcut routing', async ({page}) => {
@@ -277,4 +277,65 @@ test('portrait panes and full-screen options close button', async ({page}) => {
 
   await page.setViewportSize({width: 1400, height: 900});
   await expect.poll(() => screen(page)).toContain('OUTPUT-2');
+});
+
+test('share links load across browser and native conversions', async ({page}) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page);
+  await editSession(page, 'layout: columns\nlive: true\ninput: "who: *USER\\n"\noutputs:\n  1:\n    plugins:\n      alias-data:\n        env: true\n    format: yaml\n');
+  await expect.poll(() => screen(page)).toContain('who: yaml');
+  await action(page, 'share');
+  await expect.poll(() => screen(page)).toContain('Session URL copied...');
+  await expect.poll(() => screen(page)).toContain('OUTPUT-1');
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(link).toContain('#session=v1.');
+  await page.goto('about:blank');
+  await page.goto(link);
+  await expect.poll(() => new URL(page.url()).hash).toBe('');
+  expect(new URL(page.url()).searchParams.has('refresh')).toBe(false);
+  await page.reload();
+  await expect.poll(() => screen(page)).toContain('who: yaml');
+  const {execFileSync} = await import('node:child_process');
+  const native = '.cache/web/share-native';
+  execFileSync('go', ['build', '-o', native, './cmd/go-yaml'], {env: {...process.env, GOWORK: process.cwd() + '/.cache/cli-work/go.work'}});
+  const yaml = execFileSync(native, ['--unshare', link], {encoding: 'utf8'});
+  expect(yaml).toContain('*USER');
+  const nativeLink = execFileSync(native, ['--share', '-', '--share-base-url', new URL(link).origin + '/go-yaml/'], {input: yaml, encoding: 'utf8'}).trim();
+  await page.goto('/go-yaml/');
+  await expect.poll(() => screen(page)).toContain('OUTPUT-1');
+  await page.goto(nativeLink);
+  await expect.poll(() => new URL(page.url()).hash).toBe('');
+  expect(new URL(page.url()).searchParams.has('refresh')).toBe(false);
+  await action(page, 'paste', nativeLink);
+  await expect.poll(() => screen(page)).toContain('who: yaml');
+});
+
+test('runtime assets use one build version', async ({page}) => {
+  const assets = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (/\.(js|css|wasm)$/.test(url.pathname)) assets.push(url);
+  });
+  await open(page);
+  await expect.poll(() => assets.some(url => url.pathname.endsWith('/worker.js'))).toBe(true);
+  await expect.poll(() => assets.some(url => url.pathname.endsWith('/worker.wasm'))).toBe(true);
+  const versions = new Set(assets.map(url => url.searchParams.get('v')));
+  expect(versions.size).toBe(1);
+  expect([...versions][0]).toMatch(/^[a-f0-9]{20}$/);
+});
+
+test('repository title opens the build repository in a new tab', async ({page}) => {
+  await page.context().route('https://github.com/**', route => route.fulfill({body: '<title>Repository</title>', contentType: 'text/html'}));
+  await open(page);
+  const link = page.getByRole('link', {name: 'go-yaml repository'});
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute('href', /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/);
+  const destination = await link.getAttribute('href');
+  const opened = page.waitForEvent('popup');
+  await link.click();
+  const popup = await opened;
+  await popup.waitForLoadState();
+  expect(popup.url()).toBe(destination);
+  await expect.poll(() => screen(page)).toContain('OUTPUT-1');
+  await popup.close();
 });

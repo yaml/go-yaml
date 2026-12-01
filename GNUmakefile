@@ -40,6 +40,7 @@ YTS-TAG ?= data-2022-01-17
 YTS-DIR := yts/testdata/$(YTS-TAG)
 
 CLI-BINARY := go-yaml
+export SHARE_BASE_URL
 
 # README recording tools are installed only when explicitly requested.
 YAMLCAST-COMMIT := 0dfec58fc184e97b21239d0b54dc222bd8311cf1

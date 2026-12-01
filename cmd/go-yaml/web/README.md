@@ -66,8 +66,8 @@ When exporting, select an existing file to merge its other section into the
 new download, or choose New file.
 Downloads do not overwrite the selected source file automatically.
 
-Filesystem paths, plugin imports, and environment-variable access are unavailable
-in the browser.
+Filesystem paths and plugin imports are unavailable in the browser.
+Alias-data environment access uses only the simulated values below.
 Imported sessions retain those settings, but affected outputs explain why they
 cannot run.
 Use inline plugin data and import settings through the file picker instead.
@@ -131,3 +131,57 @@ Help and Options fill the terminal area; tap Close to return to the panes.
 
 In phone landscape view, INPUT and the selected output appear side by side.
 Help and Options still fill the terminal area and have a Close button.
+
+## Share sessions
+
+Click `[Share]` beside `[Help]` to copy a snapshot URL.
+The status line confirms copying; a URL preview opens if copying fails.
+Paste a share URL by itself into INPUT to load it in the browser or terminal.
+Opening the URL in a browser loads it ahead of locally saved state.
+After a valid link loads, its fragment and refresh parameter are removed without adding a history entry.
+Invalid links leave the current session intact.
+Loaded sessions use the current save destination and autosave behavior.
+
+Links include `?refresh=<epoch-seconds>` to request fresh HTML when opened.
+Links contain compressed session data in the fragment; no upload is required.
+Anyone with the link can read the input and configuration.
+Cached outputs and resolved environment values are excluded.
+External files are not embedded.
+Links above 8 KiB show a notice because some sharing channels truncate them.
+The limits are 1 MiB compressed and 8 MiB decoded; use file export for larger
+sessions.
+
+```bash
+go-yaml --share session.yaml
+go-yaml --share - < session.yaml
+go-yaml --unshare 'https://yaml.github.io/go-yaml/#session=v1.…' > session.yaml
+```
+
+`--unshare -` reads a URL from stdin.
+`--share-base-url URL` overrides the address for terminal sharing.
+Builds derive the default from the GitHub origin remote, including forks.
+Use `make cli SHARE_BASE_URL=https://example.com/demo/` for a custom address.
+Without a recognizable remote the default is `https://yaml.github.io/go-yaml/`.
+Browser links use the current page address.
+
+The browser worker has only this dummy environment:
+
+```yaml
+HOME: /home/yaml
+PATH: /usr/local/bin:/usr/bin:/bin
+USER: yaml
+TMPDIR: /tmp
+EDITOR: vim
+```
+
+Alias-data accepts `env: true`, a single name, or a list of names.
+Unknown names report an error; the terminal uses its real environment.
+
+Runtime asset URLs include a content-derived build version so cached JavaScript,
+CSS, and Wasm assets do not get mixed across deployments.
+Startup errors are shown in the page status instead of leaving Loading CLI
+visible indefinitely.
+
+The terminal header title links to the GitHub repository in a new tab.
+Browser builds derive this link from the origin remote, so fork builds link
+to their fork; builds without a GitHub origin link to yaml/go-yaml.

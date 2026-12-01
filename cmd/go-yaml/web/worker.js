@@ -1,4 +1,4 @@
-importScripts('./wasm_exec.js');
+importScripts(`./wasm_exec.js?v=${__BUILD_ID__}`);
 let ready;
 const initialized = new Promise(resolve => {ready = resolve;});
 // Go announces readiness before accepting processing requests.

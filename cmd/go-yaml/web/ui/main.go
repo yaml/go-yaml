@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"sync/atomic"
 	"syscall/js"
 
@@ -57,13 +58,23 @@ func main() {
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	reader, writer := io.Pipe()
 	services := &tui.BrowserHost{
+		ShareLoaded:      func(link string) { host.Call("shareLoaded", link) },
+		ShareBase:        func() string { return host.Call("shareBase").String() },
 		PhoneOrientation: func() string { return host.Call("phoneOrientation").String() },
 		Load: func() ([]byte, error) {
 			v := host.Call("load")
 			if v.IsNull() {
 				return nil, os.ErrNotExist
 			}
-			return []byte(v.String()), nil
+			text := v.String()
+			if strings.HasPrefix(text, "https://") || strings.HasPrefix(text, "http://") {
+				data, err := tui.UnshareSession(text)
+				if err == nil {
+					host.Call("shareLoaded", text)
+				}
+				return data, err
+			}
+			return []byte(text), nil
 		},
 		Save: func(data []byte) error {
 			err := host.Call("save", string(data)).String()

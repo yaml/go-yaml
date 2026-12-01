@@ -77,9 +77,6 @@ func BrowserRequest(args []string) (Request, error) {
 				return r, errors.New("plugin imports are unavailable in the browser; inline the configuration")
 			}
 			if cfg, ok := mapping["alias-data"].(map[string]any); ok {
-				if env := cfg["env"]; env != nil && env != false {
-					return r, errors.New("alias-data env is unavailable in the browser; use inline data")
-				}
 				if _, ok := cfg["file"]; ok {
 					return r, errors.New("alias-data file is unavailable in the browser; use inline data")
 				}
