@@ -10,6 +10,28 @@
 - name: nested collections
   cmd: "printf 'a: [true, false]\n' | go-yaml --type 'map[string][]bool' -j"
   out: '{"a":[true,false]}'
+- name: tagged structs across loading APIs
+  cmd: |
+    type='[]struct {
+      ID int `yaml:"item-id"`
+      Detail struct { Name string `yaml:"full-name"` } `yaml:",inline"`
+      Labels []string `yaml:"labels,flow"`
+      Note string `yaml:"note,omitempty"`
+    }'
+    for api in '' --decode --unmarshal; do
+      printf '%s\n' '- item-id: 42' '  full-name: Ada' '  labels:' '  - one' |
+        go-yaml --type="$type" -y $api
+    done
+  out: |
+    - item-id: 42
+      full-name: Ada
+      labels: [one]
+    - item-id: 42
+      full-name: Ada
+      labels: [one]
+    - item-id: 42
+      full-name: Ada
+      labels: [one]
 - name: arrays
   cmd: "printf '[1, 2]\n' | go-yaml --type '[2]int' -j"
   out: '[1,2]'

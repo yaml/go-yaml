@@ -28,12 +28,71 @@ func TestResolveType(t *testing.T) {
 		}
 	}
 	for _, expr := range []string{
-		"", "unknown", "struct { X int }", "func()", "chan int",
+		"", "unknown", "func()", "chan int",
 		"map[[]int]int", "[-1]int", "[1+2]int", "[999999999999999999999]int",
 		"[...]int", "[]", "pkg.Type",
 	} {
 		if _, err := resolveType(expr); err == nil {
 			t.Errorf("accepted %q", expr)
+		}
+	}
+}
+
+func TestResolveStructType(t *testing.T) {
+	for _, tc := range []struct {
+		expr string
+		want any
+	}{
+		{"struct{}", struct{}{}},
+		{
+			"[]struct { X, Y *int `json:\"-\"`; É string \"yaml:\\\"name\\\"\" }",
+			[]struct {
+				X, Y *int   `json:"-"`
+				É    string `yaml:"name"`
+			}{},
+		},
+		{
+			"map[struct { ID int }][2]*struct { Detail struct { Name string " +
+				"`yaml:\"name,omitempty\" json:\"name\"` } }",
+			map[struct{ ID int }][2]*struct {
+				Detail struct {
+					Name string `yaml:"name,omitempty" json:"name"`
+				}
+			}{},
+		},
+	} {
+		got, err := resolveType(tc.expr)
+		if err != nil {
+			t.Errorf("%s: %v", tc.expr, err)
+		} else if want := reflect.TypeOf(tc.want); got != want {
+			t.Errorf("%s: got %v, want %v", tc.expr, got, want)
+		}
+	}
+}
+
+func TestResolveStructTypeErrors(t *testing.T) {
+	for _, tc := range []struct {
+		expr string
+		want string
+	}{
+		{`struct { int }`, "embedded struct fields"},
+		{`struct { *Thing }`, "embedded struct fields"},
+		{`struct { x int }`, `field "x" must be exported`},
+		{`struct { _ int }`, `field "_" must be exported`},
+		{`struct { X, X int }`, `duplicate struct field "X"`},
+		{`struct { X int; X string }`, `duplicate struct field "X"`},
+		{`struct { X pkg.Type }`, "struct field X: unsupported"},
+		{`map[struct { X []int }]int`, "map key must be comparable"},
+		{"struct { X int `yaml` }", "invalid struct tag for field X"},
+		{"struct { X int `yaml:\"oops` }", "invalid struct tag for field X"},
+		{"struct { X int `yaml:\"\\q\"` }", "invalid struct tag for field X"},
+		{"struct { X int `yaml:\"x\"json:\"x\"` }", "invalid struct tag for field X"},
+		{`struct { X int yaml }`, "invalid --type"},
+		{`struct { X int`, "invalid --type"},
+	} {
+		if _, err := resolveType(tc.expr); err == nil ||
+			!strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: expected error containing %q, got %v", tc.expr, tc.want, err)
 		}
 	}
 }
