@@ -70,3 +70,6 @@ footer { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .5rem
     font-size: 16px !important;
   }
 }
+
+#insert-tab { margin-left: 8px; }
+#insert-tab[hidden] { display: none; }
