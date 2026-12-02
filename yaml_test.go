@@ -2145,6 +2145,10 @@ func TestParserErrorUnknownAnchorPosition(t *testing.T) {
 
 var marshalIntTest = 123
 
+type testFlowField struct {
+	X any `yaml:"x,flow"`
+}
+
 var (
 	encodeTypeRegistry  = datatest.NewTypeRegistry()
 	encodeValueRegistry = datatest.NewValueRegistry()
@@ -2178,6 +2182,8 @@ func init() {
 
 	// Register struct types with yaml tags
 	encodeTypeRegistry.Register("testStructB_Int_TagA", testStructB_Int_TagA{})
+	encodeTypeRegistry.Register("[]testFlowField", []testFlowField{})
+	encodeTypeRegistry.Register("map[string]testFlowField", map[string]testFlowField{})
 
 	// Register value constants
 	encodeValueRegistry.Register("+Inf", math.Inf(+1))
