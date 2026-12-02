@@ -4,6 +4,7 @@
 package libyaml
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -101,6 +102,7 @@ func (p *anchorPolicy) snapshot(n *Node, copies map[*Node]*Node) *Node {
 	c := *n
 	copies[n] = &c
 	c.Content = nil
+	NewResolver(nil).Resolve(&c)
 	count := len(n.Content)
 	if n.Kind == MappingNode {
 		count -= count % 2
@@ -151,72 +153,49 @@ func (p *anchorPolicy) resolveParent(n *Node) (err error) {
 		parts = parts[1:]
 	}
 	for _, part := range parts {
-		if err := p.prepareParent(node, map[*Node]bool{}); err != nil {
-			return err
-		}
 		var err error
-		node, err = walkAliasPath(n.Value, node, []string{part})
+		node, err = walkAliasPathWithResolver(n.Value, node, []string{part}, p.resolveParent)
 		if err != nil {
 			return err
 		}
-	}
-	if err := p.completeParent(node, map[*Node]bool{}); err != nil {
-		return err
 	}
 	n.Alias = node
 	r.state = 2
 	return nil
 }
 
-// Resolve alias edges and merge sources needed to select a path segment.
-func (p *anchorPolicy) prepareParent(n *Node, seen map[*Node]bool) error {
-	if n == nil || seen[n] {
+// Validate completed targets separately from binding. A collection may be
+// traversed while another reference to it is still awaiting completion.
+func checkParentCycles(n *Node, active, done map[*Node]bool) error {
+	if n == nil || done[n] {
 		return nil
 	}
-	seen[n] = true
-	if err := p.resolveParent(n); err != nil {
-		return err
+	if active[n] {
+		return errors.New("cyclic relative alias graph")
 	}
-	if n.Kind == AliasNode {
-		return p.prepareParent(n.Alias, seen)
-	}
-	if n.Kind == MappingNode {
-		for i := 0; i+1 < len(n.Content); i += 2 {
-			if err := p.prepareParent(n.Content[i], seen); err != nil {
-				return err
-			}
-			if n.Content[i].Value == "<<" {
-				if err := p.completeParent(n.Content[i+1], seen); err != nil {
-					return err
-				}
-			}
-		}
-	}
-	return nil
-}
-
-func (p *anchorPolicy) completeParent(n *Node, seen map[*Node]bool) error {
-	if n == nil || seen[n] {
-		return nil
-	}
-	seen[n] = true
-	if err := p.resolveParent(n); err != nil {
-		return err
-	}
-	if err := p.completeParent(n.Alias, seen); err != nil {
+	active[n] = true
+	if err := checkParentCycles(n.Alias, active, done); err != nil {
 		return err
 	}
 	for _, child := range n.Content {
-		if err := p.completeParent(child, seen); err != nil {
+		if err := checkParentCycles(child, active, done); err != nil {
 			return err
 		}
 	}
+	delete(active, n)
+	done[n] = true
 	return nil
 }
 
 func (p *anchorPolicy) finishParents() error {
 	for n := range p.pending {
 		if err := p.resolveParent(n); err != nil {
+			return fmt.Errorf("alias-data parent %q at line %d column %d: %w", n.Value, n.Line, n.Column, err)
+		}
+	}
+	done := map[*Node]bool{}
+	for n := range p.pending {
+		if err := checkParentCycles(n, map[*Node]bool{}, done); err != nil {
 			return fmt.Errorf("alias-data parent %q at line %d column %d: %w", n.Value, n.Line, n.Column, err)
 		}
 	}

@@ -130,3 +130,42 @@ func TestAliasDataSiblingOptionIsolation(t *testing.T) {
 		})
 	}
 }
+
+func TestAliasDataSnapshotTypes(t *testing.T) {
+	p := newAliasPlugin(t, aliasdata.WithParent(true))
+	input := []byte("[{1: value, text: '001', flag: true}, *.]\n")
+	var values []any
+	if err := yaml.Load(input, &values, yaml.WithPlugin(p)); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(values[0], values[1].([]any)[0]) {
+		t.Fatalf("snapshot changed types: %#v", values)
+	}
+	var doc yaml.Node
+	if err := yaml.Load(input, &doc, yaml.WithPlugin(p)); err != nil {
+		t.Fatal(err)
+	}
+	original := doc.Content[0].Content[0]
+	copied := doc.Content[0].Content[1].Alias.Content[0]
+	if original == copied || copied.Tag != "!!map" {
+		t.Fatalf("snapshot mapping: %#v", copied)
+	}
+	for i, n := range original.Content {
+		c := copied.Content[i]
+		if n == c || n.Tag != c.Tag || n.Value != c.Value || n.Style != c.Style {
+			t.Fatalf("snapshot child %d: %#v vs %#v", i, n, c)
+		}
+	}
+}
+
+func TestAliasDataParentGraphCycles(t *testing.T) {
+	for _, mode := range []aliasdata.PathFail{aliasdata.PathFailError, aliasdata.PathFailNil, aliasdata.PathFailString} {
+		p := newAliasPlugin(t, aliasdata.WithParent(true), aliasdata.WithPathFail(mode))
+		for _, input := range []string{"a: *.b\nb: {self: *^.a}", "a: *.b.x\nb: {x: *^.a}", "a: *.b\nb: *.a"} {
+			var node yaml.Node
+			if err := yaml.Load([]byte(input), &node, yaml.WithPlugin(p)); err == nil || !strings.Contains(err.Error(), "cyclic") {
+				t.Fatalf("%s: %v", input, err)
+			}
+		}
+	}
+}

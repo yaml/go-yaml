@@ -101,7 +101,7 @@ func (c *Constructor) originalMergeNode(n *Node) *Node {
 // Alias traversal uses the same accounting and cycle guard as construction.
 func (c *Constructor) effectiveMapping(n *Node, keyType reflect.Type) *Node {
 	if n.Kind == AliasNode {
-		if n.Alias == nil || n.Alias.Kind != MappingNode {
+		if n.Alias == nil || (n.Alias.Kind != MappingNode && n.Alias.Kind != AliasNode) {
 			c.failWantMap(n)
 		}
 		identity := c.originalMergeNode(n)

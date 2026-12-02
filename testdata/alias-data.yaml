@@ -886,3 +886,90 @@
     123: found
     value: *.'123'
   error: missing mapping key
+
+- name: parent merge through an alias chain
+  config: |
+    plugin: {alias-data: {parent: true}}
+  yaml: |
+    defaults: {v: 42}
+    source: *.defaults
+    item: {<<: *^.source}
+    list: {<<: [*^^.source, {extra: true}]}
+  want:
+    defaults: {v: 42}
+    source: {v: 42}
+    item: {v: 42}
+    list: {v: 42, extra: true}
+
+- name: finite collection dependency
+  config: |
+    plugin: {alias-data: {parent: true}}
+  yaml: |
+    a: *.b
+    b: {x: 42, y: *^.a.x}
+  want:
+    a: {x: 42, y: 42}
+    b: {x: 42, y: 42}
+
+- name: parent merge selects an explicit key first
+  config: |
+    plugin: {alias-data: {parent: true}}
+  yaml: |
+    base: {x: 42}
+    <<: *.base
+  want:
+    base: {x: 42}
+    x: 42
+
+- name: relative alias as mapping key
+  config: |
+    plugin: {alias-data: {parent: true}}
+  yaml: |
+    ? *.name
+    : value
+    name: foo
+    copy: *.foo
+  want:
+    foo: value
+    name: foo
+    copy: value
+
+- name: quoted merge key remains ordinary data
+  config: |
+    plugin: {alias-data: {parent: true}}
+  yaml: |
+    '<<': *.answer
+    answer: 42
+  want:
+    '<<': 42
+    answer: 42
+
+- name: tagged string merge key remains ordinary data
+  config: |
+    plugin: {alias-data: {parent: true}}
+  yaml: |
+    !!str <<: *.answer
+    answer: 42
+  want:
+    '<<': 42
+    answer: 42
+
+- name: parent path lazily resolves a required merge source
+  config: |
+    plugin: {alias-data: {parent: true}}
+  yaml: |
+    base: {x: 42}
+    item: {<<: *^.base}
+    copy: *.item.x
+  want:
+    base: {x: 42}
+    item: {x: 42}
+    copy: 42
+
+- name: bound collection cycle is still rejected
+  config: |
+    plugin: {alias-data: {parent: true, pathfail: nil}}
+  yaml: |
+    a: *.b
+    b: {self: *^.a}
+  error: cyclic relative alias

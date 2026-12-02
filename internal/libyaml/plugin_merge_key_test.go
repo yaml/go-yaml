@@ -42,3 +42,40 @@ func TestMergeKeyAliasCopyLimit(t *testing.T) {
 		t.Errorf("allocated %d copied nodes before checking limit 4", copies)
 	}
 }
+
+func TestMergeKeyAliasChainGuards(t *testing.T) {
+	for _, cycle := range []bool{false, true} {
+		opts, _ := ApplyOptions()
+		limit := errors.New("chain alias limit")
+		if !cycle {
+			opts.AliasCheck = func(aliases, constructs int) error {
+				if aliases > 4 {
+					return limit
+				}
+				return nil
+			}
+		}
+		source := &Node{Kind: MappingNode, Tag: mapTag}
+		head := source
+		for i := 0; i < 10; i++ {
+			head = &Node{Kind: AliasNode, Alias: head}
+		}
+		if cycle {
+			source.Kind = AliasNode
+			source.Alias = head
+		}
+		run := func() (err error) {
+			defer handleErr(&err)
+			NewConstructor(opts).effectiveMapping(head, reflect.TypeOf(""))
+			return nil
+		}
+		err := run()
+		if cycle {
+			if err == nil {
+				t.Fatal("accepted cyclic merge chain")
+			}
+		} else if !errors.Is(err, limit) {
+			t.Fatalf("alias accounting: %v", err)
+		}
+	}
+}
