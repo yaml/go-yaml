@@ -1451,6 +1451,53 @@
     want: |
       v: hello
 
+# A flow tag affects only the field that declares it (PR #532).
+- dump:
+    name: flow-tagged scalar keeps later slice element in block style
+    data:
+    - x: 1
+    - x: 2
+    type: '[]testFlowField'
+    want: |
+      - x: 1
+      - x: 2
+
+- dump:
+    name: flow-tagged scalar keeps later map value in block style
+    data:
+      a: {x: 1}
+      b: {x: 2}
+    type: map[string]testFlowField
+    want: |
+      a:
+        x: 1
+      b:
+        x: 2
+
+- dump:
+    name: flow-tagged null keeps later slice element in block style
+    data:
+    - x: null
+    - x: [1, 2]
+    type: '[]testFlowField'
+    want: |
+      - x: null
+      - x: [1, 2]
+
+- dump:
+    name: flow-tagged multiline scalar keeps later map value in block style
+    data:
+      a:
+        x: "line one\nline two\n"
+      b:
+        x: {c: 2}
+    type: map[string]testFlowField
+    want: |
+      a:
+        x: "line one\nline two\n"
+      b:
+        x: {c: 2}
+
 # Regression tests for block scalars whose first non-empty line is indented.
 # Without an explicit indentation indicator the output does not parse back.
 - encode:
