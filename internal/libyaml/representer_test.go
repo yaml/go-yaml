@@ -6,6 +6,7 @@
 package libyaml
 
 import (
+	"bytes"
 	"fmt"
 	"reflect"
 	"testing"
@@ -98,5 +99,70 @@ func TestRepresenter(t *testing.T) {
 			wantMap := tc.Want.(map[string]any)
 			checkNode(t, node, wantMap, "root")
 		},
+	})
+}
+
+func TestRepresenterFlowDoesNotLeakFromScalarField(t *testing.T) {
+	type flowScalar struct {
+		X int `yaml:"x,flow"`
+	}
+
+	t.Run("sibling in slice", func(t *testing.T) {
+		out, err := Dump([]any{flowScalar{X: 1}, []int{1, 2}})
+		if err != nil {
+			t.Fatalf("Dump failed: %v", err)
+		}
+		want := "- x: 1\n- - 1\n  - 2\n"
+		if string(out) != want {
+			t.Fatalf("got:\n%s\nwant:\n%s", out, want)
+		}
+	})
+
+	t.Run("sibling in map", func(t *testing.T) {
+		out, err := Dump(map[string]any{
+			"a": flowScalar{X: 1},
+			"b": []int{1, 2},
+		})
+		if err != nil {
+			t.Fatalf("Dump failed: %v", err)
+		}
+		want := "a:\n  x: 1\nb:\n- 1\n- 2\n"
+		if string(out) != want {
+			t.Fatalf("got:\n%s\nwant:\n%s", out, want)
+		}
+	})
+
+	t.Run("subsequent document in Dumper", func(t *testing.T) {
+		var buf bytes.Buffer
+		d, err := NewDumper(&buf)
+		if err != nil {
+			t.Fatalf("NewDumper failed: %v", err)
+		}
+		if err := d.Dump(flowScalar{X: 1}); err != nil {
+			t.Fatalf("Dump first doc failed: %v", err)
+		}
+		if err := d.Dump([]int{1, 2}); err != nil {
+			t.Fatalf("Dump second doc failed: %v", err)
+		}
+		if err := d.Close(); err != nil {
+			t.Fatalf("Close failed: %v", err)
+		}
+		want := "x: 1\n---\n- 1\n- 2\n"
+		if buf.String() != want {
+			t.Fatalf("got:\n%s\nwant:\n%s", buf.String(), want)
+		}
+	})
+
+	t.Run("next field multiline key", func(t *testing.T) {
+		type multiKey struct {
+			A int    `yaml:"a,flow"`
+			B string `yaml:"line1\nline2"`
+		}
+		r := NewRepresenter(DefaultOptions)
+		doc := r.Represent("", reflect.ValueOf(multiKey{A: 1, B: "v"}))
+		keyNode := doc.Content[0].Content[2]
+		if keyNode.Style&DoubleQuotedStyle != 0 {
+			t.Fatalf("expected block literal style for multiline key, got style %v", keyNode.Style)
+		}
 	})
 }
