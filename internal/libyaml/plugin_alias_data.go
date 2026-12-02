@@ -47,11 +47,14 @@ type AliasDataServices struct {
 // AliasDataSources holds resolved, operation-local source nodes.
 // This is an internal implementation detail shared with plugin/aliasdata.
 type AliasDataSources struct {
-	Data, File, Env       map[string]*Node
-	Stream, Path, Disable bool
+	PathFail                      string
+	Data, File, Env               map[string]*Node
+	Stream, Path, Parent, Disable bool
 }
 
 type anchorPolicy struct {
+	parents []*Node
+	pending map[*Node]*parentReference
 	sources AliasDataSources
 	current map[string]*Node
 	prior   map[string]*Node
@@ -76,7 +79,14 @@ func (p *anchorPolicy) DefineAnchor(name string, node *Node) error {
 	return nil
 }
 
-func (p *anchorPolicy) ResolveAlias(name string) (*Node, bool, error) {
+func (p *anchorPolicy) ResolveAlias(name string) (node *Node, found bool, err error) {
+	defer func() {
+		if err != nil {
+			if replacement := p.pathFallback(name, err); replacement != nil {
+				node, found, err = replacement, true, nil
+			}
+		}
+	}()
 	if p.sources.Disable {
 		return nil, false, errors.New("alias-data: aliases are disabled")
 	}
@@ -322,4 +332,19 @@ func copyAliasDataNode(root *Node, opts *Options) (*Node, error) {
 		return &copied, nil
 	}
 	return copyNode(root, 0, false)
+}
+
+// Only classified path failures can be replaced; graph errors remain fatal.
+func (p *anchorPolicy) pathFallback(name string, err error) *Node {
+	var failure *aliasPathFailure
+	if !errors.As(err, &failure) {
+		return nil
+	}
+	switch p.sources.PathFail {
+	case "nil":
+		return &Node{Kind: ScalarNode, Tag: nullTag, Value: "null"}
+	case "string":
+		return &Node{Kind: ScalarNode, Tag: strTag, Value: "*" + name}
+	}
+	return nil
 }

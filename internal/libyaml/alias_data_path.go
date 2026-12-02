@@ -12,7 +12,8 @@ import (
 var (
 	aliasPathName   = regexp.MustCompile(`^[A-Za-z0-9_+\-]+$`)
 	aliasPathDigits = regexp.MustCompile(`^[0-9]+$`)
-	aliasPathQuoted = regexp.MustCompile(`^'[0-9]+'$`)
+	aliasPathQuoted = regexp.MustCompile(`^'[+-]?[0-9]+'$`)
+	aliasPathSigned = regexp.MustCompile(`^[+-][0-9]+$`)
 )
 
 func validateAliasPath(name string, parts []string) error {
@@ -33,7 +34,13 @@ func validateAliasPath(name string, parts []string) error {
 }
 
 func aliasPathError(name, segment, reason string) error {
-	return fmt.Errorf("alias-data path %q segment %q: %s", name, segment, reason)
+	return &aliasPathFailure{name, segment, reason}
+}
+
+type aliasPathFailure struct{ name, segment, reason string }
+
+func (e *aliasPathFailure) Error() string {
+	return fmt.Sprintf("alias-data path %q segment %q: %s", e.name, e.segment, e.reason)
 }
 
 type aliasPathResult struct {
@@ -50,6 +57,10 @@ type aliasPathLookup struct {
 }
 
 func (p *aliasPathLookup) fail(reason string) error {
+	switch reason {
+	case "cyclic alias", "cyclic merge", "unresolved alias or nil data node", "merge source must be a mapping":
+		return fmt.Errorf("alias-data path %q segment %q: %s", p.name, p.segment, reason)
+	}
 	return aliasPathError(p.name, p.segment, reason)
 }
 
@@ -162,7 +173,7 @@ func walkAliasPath(name string, node *Node, segments []string) (*Node, error) {
 		}
 		switch node.Kind {
 		case MappingNode:
-			if aliasPathDigits.MatchString(segment) {
+			if aliasPathDigits.MatchString(segment) || aliasPathSigned.MatchString(segment) {
 				return nil, lookup.fail("numeric mapping keys must be single-quoted")
 			}
 			var found bool

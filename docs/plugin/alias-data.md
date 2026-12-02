@@ -45,6 +45,7 @@ ordinary YAML alias processing is otherwise active by default.
 | `{stream: true}` | Retain anchors across documents |
 | `{path: true}` | Dotted paths and stream retention |
 | `{path: true, stream: false}` | Dotted paths within each document |
+| `{parent: true}` | Relative paths, sibling offsets, and snapshots |
 | `false`, `disable`, or `{disable: true}` | Reject alias references |
 
 Disabling aliases permits unused `&anchor` declarations and quoted `'*text'`.
@@ -129,11 +130,11 @@ patterns, using ASCII word characters:
 ```text
 ^[\w\-\+]+$
 ^[0-9]+$
-^'[0-9]+'$
+^'[+-]?[0-9]+'$
 ```
 
 The first component is the verbatim anchor name.
-For later components, bare digits are sequence indices, single-quoted digits
+For later components, bare digits are sequence indices, single-quoted numbers
 are string mapping keys, and other matches are ordinary string mapping keys.
 Check digit-only components before the overlapping ordinary-name pattern.
 Sequence indices must match `0` or `[1-9][0-9]*`, without leading zeros.
@@ -143,9 +144,9 @@ Numeric string keys require quotes: `*foo.'42'.bar` selects key `"42"`.
 Actual integer mapping keys remain unsupported.
 Bare indices cannot select mapping keys, and quoted digits cannot index
 sequences.
-Quoted words, signs, fractions, exponents, and double-quoted components are
-invalid; only non-negative decimal digits may appear inside single quotes.
-Unquoted `-42` and `+42` are ordinary string mapping keys.
+Quoted words, fractions, exponents, and double-quoted components are invalid.
+Quoted numeric keys allow an optional sign and preserve leading zeros.
+Unquoted `-42` and `+42` are sequence-only and fail on mappings.
 Intermediate aliases are followed, and merged mappings preserve normal key
 precedence, including the first mapping's priority in a merge sequence.
 Terminal null and false values count as found.
@@ -188,7 +189,8 @@ err = yaml.Load([]byte("<<: *defaults\nsize: 5\n"), &value,
     yaml.WithPlugin(plugin))
 ```
 
-Other options are `WithFile`, `WithEnv`, `WithPath`, and `WithDisable`.
+Other options are `WithFile`, `WithEnv`, `WithPath`, `WithParent`, and
+`WithDisable`, and `WithPathFail`.
 Use `aliasdata.WithPath(true)` for dotted paths.
 `New()` explicitly selects stream mode.
 `WithPath(true)` enables stream retention by default, including plain aliases.
@@ -252,3 +254,136 @@ materializing external values.
 Default invocations keep the ordinary behavior of each mode.
 
 Alias-Data is an in-process policy API with no shared-library installation.
+
+## Relative aliases
+
+Enable `parent: true` or `aliasdata.WithParent(true)` for relative aliases.
+This option is independent of `path` and does not enable stream retention.
+
+```yaml
+first: *.later
+later: 42
+nested:
+  local: value
+  sibling: *.local
+  outer: *^.later
+  snapshot: *^
+```
+
+`*.foo` selects from the containing collection.
+Each caret steps one collection outward, counting both mappings and sequences:
+`*^^.0.foo` steps outward twice, selects index zero, then key `foo`.
+Document wrappers do not count as collections.
+Paths use the same segment rules as dotted anchor paths and resolve against
+completed document data, including forward references.
+Missing targets, invalid paths, excessive ancestor depth, and cyclic relative
+references are errors.
+
+Bare `*.` snapshots the containing collection; bare `*^`, `*^^`, and so on
+snapshot ancestors.
+Snapshots copy completed mapping pairs and sequence entries at that position,
+excluding unfinished children.
+Captured references still resolve in their original document context, including
+references to later values, but later collection entries are not added.
+In the example, `snapshot` contains `first: 42` and `later: 42`, without `nested`.
+
+When parent mode is disabled, ordinary literal alias lookup remains unchanged.
+Disabling aliases also disables relative aliases.
+
+### Sequences and sibling offsets
+
+Unsigned sequence indices are absolute and zero-based: `*.1` selects the
+second entry of the containing sequence.
+A signed first segment selects relative to the current entry: `*.-1` selects
+the previous sibling, and `*.+2` selects the sibling two entries ahead.
+Negative offsets do not count from the end of a sequence.
+Forward references work with both absolute indices and relative offsets.
+
+```yaml
+# Input with parent: true
+- {items: [red, blue]}
+- *.-1.items.1
+- *.+2.items.0
+- middle
+- {items: [green, gold]}
+```
+
+The result is:
+
+```yaml
+- {items: [red, blue]}
+- blue
+- green
+- middle
+- {items: [green, gold]}
+```
+
+Paths can mix mappings and sequences after selecting a sibling.
+Only the first segment of a relative sequence path accepts a sibling offset;
+subsequent sequence indices remain unsigned and absolute.
+Signed numeric segments fail on mappings; quote them to select string keys,
+for example `*.'-1'`.
+Named-anchor paths retain their existing rules.
+
+Ancestor sequences also support indices and offsets:
+
+```yaml
+- first
+- {items: [red, blue]}
+- - - *^^.1.items.0
+    - *^^.-1.items.1
+```
+
+Here `*^^` selects the outermost sequence.
+The absolute index `1` selects its second entry, while offset `-1` selects the
+entry preceding the outermost entry containing the alias.
+The innermost sequence becomes `[red, blue]`.
+
+Out-of-range offsets are errors.
+Leading zeros such as `+01` and `-01` are invalid.
+Offsets `+0` and `-0` select the current entry and trigger cycle detection when
+they refer back to the alias itself.
+Bare collection snapshots also work in sequences: `[1, 2, *.]` becomes
+`[1, 2, [1, 2]]`.
+
+### Failed paths
+
+`pathfail` controls failures in both named-anchor and relative paths:
+
+```yaml
+plugin:
+  alias-data:
+    parent: true
+    pathfail: string
+```
+
+The default `error` mode reports a load error.
+Mode `nil` produces YAML null; mode `string` produces the full alias spelling,
+including the leading `*`.
+For example, `foo: *.missing` produces `foo: null` with `nil`, and
+`foo: '*.missing'` with `string`.
+Use `nil`, not YAML `null`, as the setting value.
+In Go, use `aliasdata.WithPathFail(aliasdata.PathFailNil)`;
+`PathFailError` and `PathFailString` select the other modes.
+
+The policy covers invalid segments, missing keys or path base anchors,
+wrong container types, scalar traversal, index and offset bounds, and
+unavailable ancestors.
+Cycles, malformed merge sources, invalid YAML, resource limits, invalid
+configuration, and plain unknown anchors always remain errors.
+A reference uses the resolved fallback of any reference it depends on.
+Successful null and false lookups do not trigger fallback.
+
+Quoted numeric keys select string keys only:
+
+```yaml
+'123': found
+nested:
+  inner:
+    value: *^^.'123'
+```
+
+With `parent: true`, `value` becomes `found`.
+An integer mapping key `123` is distinct and cannot be selected by this path.
+Quoted numeric keys fail on sequences, just as unquoted indices and offsets
+fail on mappings.

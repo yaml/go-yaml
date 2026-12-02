@@ -192,6 +192,11 @@ func (c *Composer) document() *Node {
 		n.FootComment = string(c.event.FootComment)
 	}
 	c.expect(DOCUMENT_END_EVENT)
+	if p, ok := c.aliasData.(*anchorPolicy); ok {
+		if err := p.finishParents(); err != nil {
+			c.failAliasData(err, c.event.StartMark)
+		}
+	}
 	if err := c.aliasData.EndDocument(); err != nil {
 		c.failAliasData(err, Mark{Line: n.Line, Column: n.Column})
 	}
@@ -227,6 +232,12 @@ func (c *Composer) alias() *Node {
 	n := c.node(AliasNode, "", string(c.event.Anchor))
 	var found bool
 	var err error
+	if p, ok := c.aliasData.(*anchorPolicy); ok && p.sources.Parent && !p.sources.Disable {
+		if p.relative(n) {
+			c.expect(ALIAS_EVENT)
+			return n
+		}
+	}
 	n.Alias, found, err = c.aliasData.ResolveAlias(n.Value)
 	if err != nil {
 		c.failAliasData(err, Mark{Line: n.Line, Column: n.Column})
@@ -439,6 +450,11 @@ func (c *Composer) anchor(n *Node, anchor []byte) {
 
 // parseChild composes the next node and adds it as a child to the parent.
 func (c *Composer) parseChild(parent *Node) *Node {
+	if p, ok := c.aliasData.(*anchorPolicy); ok && p.sources.Parent &&
+		(parent.Kind == MappingNode || parent.Kind == SequenceNode) {
+		p.parents = append(p.parents, parent)
+		defer func() { p.parents = p.parents[:len(p.parents)-1] }()
+	}
 	child := c.Compose()
 	parent.Content = append(parent.Content, child)
 	return child

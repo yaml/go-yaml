@@ -607,13 +607,13 @@
     base: {'42': {bar: 42}}
     copy: 42
 
-- name: word plus and minus segments remain literal mapping keys
+- name: quoted signed numeric mapping keys
   config: |
     plugin: {alias-data: {path: true}}
   yaml: |
     base: &foo {'-42': negative, '+42': plus, foo-bar+baz_1: name}
-    negative: *foo.-42
-    plus: *foo.+42
+    negative: *foo.'-42'
+    plus: *foo.'+42'
     name: *foo.foo-bar+baz_1
   want:
     base: {'-42': negative, '+42': plus, foo-bar+baz_1: name}
@@ -693,19 +693,19 @@
     copy: *missing.'word'
   error: invalid path segment
 
-- name: quoted negative number rejected
+- name: quoted negative key needs an anchor
   config: |
     plugin: {alias-data: {path: true}}
   yaml: |
     copy: *missing.'-42'
-  error: invalid path segment
+  error: unknown anchor
 
-- name: quoted signed number rejected
+- name: quoted positive key needs an anchor
   config: |
     plugin: {alias-data: {path: true}}
   yaml: |
     copy: *missing.'+42'
-  error: invalid path segment
+  error: unknown anchor
 
 - name: quoted fraction rejected
   config: |
@@ -755,3 +755,134 @@
   yaml: |
     copy: *missing.foo/bar
   error: invalid path segment
+
+- name: parent forward siblings
+  config: |
+    plugin: {alias-data: {parent: true}}
+  yaml: |
+    first: *.later
+    later: 42
+  want:
+    first: 42
+    later: 42
+
+- name: parent snapshot with pending reference
+  config: |
+    plugin: {alias-data: {parent: true}}
+  yaml: |
+    [*.2, *., 42]
+  want: [42, [42], 42]
+
+- name: parent sequence sibling offsets and paths
+  config: |
+    plugin: {alias-data: {parent: true}}
+  yaml: |
+    - {items: [red, blue]}
+    - *.-1.items.1
+    - *.+2.items.0
+    - middle
+    - {items: [green, gold]}
+  want:
+  - {items: [red, blue]}
+  - blue
+  - green
+  - middle
+  - {items: [green, gold]}
+
+- name: parent ancestor sequence index and offset
+  config: |
+    plugin: {alias-data: {parent: true}}
+  yaml: |
+    - first
+    - {items: [red, blue]}
+    - - - *^^.1.items.0
+        - *^^.-1.items.1
+  want:
+  - first
+  - {items: [red, blue]}
+  - - [red, blue]
+
+- name: parent sequence offset boundary
+  config: |
+    plugin: {alias-data: {parent: true}}
+  yaml: |
+    [42, *.+1]
+  error: sibling offset out of range
+
+- name: parent quoted signed mapping keys
+  config: |
+    plugin: {alias-data: {parent: true}}
+  yaml: |
+    '-1': before
+    '+2': after
+    a: *.'-1'
+    b: *.'+2'
+  want:
+    '-1': before
+    '+2': after
+    a: before
+    b: after
+
+- name: parent numeric string key parses and resolves
+  config: |
+    plugin: {alias-data: {parent: true}}
+  yaml: |
+    '123': found
+    nested:
+      inner:
+        value: *^^.'123'
+  want:
+    '123': found
+    nested:
+      inner:
+        value: found
+
+- name: pathfail nil sequence failures
+  config: |
+    plugin: {alias-data: {parent: true, pathfail: nil}}
+  yaml: |
+    [*.word, *.'123', *.+999, *.-999, *.00]
+  want: [null, null, null, null, null]
+
+- name: pathfail string snapshot and dependencies
+  config: |
+    plugin: {alias-data: {parent: true, pathfail: string}}
+  yaml: |
+    [*.missing, *., *.0.x]
+  want: ['*.missing', ['*.missing'], '*.0.x']
+
+- name: pathfail string named path
+  config: |
+    plugin: {alias-data: {path: true, pathfail: string}}
+  yaml: |
+    data: &a {n: null, f: false, '001': found, '+02': signed}
+    n: *a.n
+    f: *a.f
+    key: *a.'001'
+    signed: *a.'+02'
+    invalid: *a.0
+    scalar: *a.f.foo
+  want:
+    data: {n: null, f: false, '001': found, '+02': signed}
+    n: null
+    f: false
+    key: found
+    signed: signed
+    invalid: '*a.0'
+    scalar: '*a.f.foo'
+
+- name: pathfail preserves merge source errors
+  config: |
+    plugin: {alias-data: {path: true, pathfail: nil}}
+  yaml: |
+    data: &a {<<: 42}
+    value: *a.missing
+  error: merge source must be a mapping
+
+- name: parent integer mapping key remains unsupported
+  config: |
+    plugin: {alias-data: {parent: true}}
+  yaml: |
+    123: found
+    value: *.'123'
+  error: missing mapping key

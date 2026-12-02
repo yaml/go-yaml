@@ -26,7 +26,23 @@ type Plugin struct {
 	stream    bool
 	streamSet bool
 	path      bool
+	parent    bool
+	pathfail  PathFail
 	disable   bool
+}
+
+// PathFail selects the result of a failed alias path.
+type PathFail string
+
+const (
+	PathFailError  PathFail = "error"
+	PathFailNil    PathFail = "nil"
+	PathFailString PathFail = "string"
+)
+
+// WithPathFail controls failed named and relative paths.
+func WithPathFail(mode PathFail) Option {
+	return func(p *Plugin) { p.pathfail = mode }
 }
 
 // Option configures an Alias-Data plugin.
@@ -62,6 +78,11 @@ func WithPath(enabled bool) Option {
 	return func(p *Plugin) { p.path = enabled }
 }
 
+// WithParent enables relative paths and collection snapshots.
+func WithParent(enabled bool) Option {
+	return func(p *Plugin) { p.parent = enabled }
+}
+
 // WithDisable rejects alias references while allowing anchor declarations.
 // Disabled policies do not read or validate saved source configuration.
 func WithDisable(disabled bool) Option {
@@ -80,7 +101,7 @@ func validName(name string) error {
 // New creates a reusable plugin. Empty explicit selection enables stream mode.
 // Validation does not read files or environment values.
 func New(options ...Option) (*Plugin, error) {
-	p := &Plugin{stream: len(options) == 0}
+	p := &Plugin{stream: len(options) == 0, pathfail: PathFailError}
 	for _, option := range options {
 		option(p)
 	}
@@ -89,6 +110,11 @@ func New(options ...Option) (*Plugin, error) {
 	}
 	if p.disable {
 		return p, nil
+	}
+	switch p.pathfail {
+	case PathFailError, PathFailNil, PathFailString:
+	default:
+		return nil, fmt.Errorf("alias-data: invalid pathfail %q", p.pathfail)
 	}
 	for name := range p.data {
 		if err := validName(name); err != nil {
@@ -122,6 +148,12 @@ func NewFromYAML(config map[string]any) (*Plugin, error) {
 	options = append(options, WithStream(settings == 0 || path))
 	for key, value := range config {
 		switch key {
+		case "pathfail":
+			mode, ok := value.(string)
+			if !ok {
+				return nil, errors.New("alias-data: pathfail must be error, nil, or string")
+			}
+			options = append(options, WithPathFail(PathFail(mode)))
 		case "data":
 			if value == nil {
 				continue
@@ -139,13 +171,16 @@ func NewFromYAML(config map[string]any) (*Plugin, error) {
 			options = append(options, WithFile(path))
 		case "env":
 			options = append(options, WithEnv(value))
-		case "stream", "disable", "path":
+		case "stream", "disable", "path", "parent":
 			flag, ok := value.(bool)
 			if !ok {
 				return nil, fmt.Errorf("alias-data: %s must be a boolean", key)
 			}
 			if key == "stream" {
 				options = append(options, WithStream(flag))
+			}
+			if key == "parent" {
+				options = append(options, WithParent(flag))
 			}
 			if key == "path" {
 				options = append(options, WithPath(flag))
@@ -162,7 +197,7 @@ func (p *Plugin) NewAliasDataContext(
 	services libyaml.AliasDataServices,
 ) (libyaml.AliasDataContext, error) {
 	sources := libyaml.AliasDataSources{
-		Stream: p.stream, Path: p.path, Disable: p.disable,
+		PathFail: string(p.pathfail), Stream: p.stream, Path: p.path, Parent: p.parent, Disable: p.disable,
 	}
 	if p.disable {
 		return libyaml.NewAliasDataPolicy(sources), nil
