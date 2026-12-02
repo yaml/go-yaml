@@ -331,7 +331,7 @@ func (w *workbench) View() string {
 		}
 		w.base.width, w.base.height = w.width, w.height
 		w.base.modalTitle = w.title
-		w.base.modal = ansi.Wrap(w.modal, maxTUI(10, w.width-8), "") + "\n\nPress any key to close"
+		w.base.modal = ansi.Wrap(w.modal, maxTUI(10, w.width-8), "")
 		if w.pluginUI.prompt {
 			w.base.modal = w.pluginUI.input.View() + "\n\n" + w.modal
 		}
@@ -482,6 +482,35 @@ func (w *workbench) mouse(v tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 	if w.modal != "" {
+		if v.Action == tea.MouseActionPress && v.Button == tea.MouseButtonLeft {
+			lines := strings.Split(w.View(), "\n")
+			left, right, top, bottom := w.width, 0, len(lines), -1
+			for y, rendered := range lines {
+				line := ansi.Strip(rendered)
+				if strings.TrimSpace(line) == "" {
+					continue
+				}
+				x := ansi.StringWidth(line) - ansi.StringWidth(strings.TrimLeft(line, " "))
+				left = minTUI(left, x)
+				right = maxTUI(right, ansi.StringWidth(strings.TrimRight(line, " ")))
+				top = minTUI(top, y)
+				bottom = maxTUI(bottom, y)
+			}
+			if v.X < left || v.X >= right || v.Y < top || v.Y > bottom {
+				_, cmd := w.Update(tea.KeyMsg{Type: tea.KeyEsc})
+				return cmd
+			}
+			if v.Y >= 0 && v.Y < len(lines) {
+				line := ansi.Strip(lines[v.Y])
+				if index := strings.LastIndex(line, "[Close]"); index >= 0 {
+					x := ansi.StringWidth(line[:index])
+					if v.X >= x && v.X < x+7 {
+						_, cmd := w.Update(tea.KeyMsg{Type: tea.KeyEsc})
+						return cmd
+					}
+				}
+			}
+		}
 		return nil
 	}
 	w.geometry()

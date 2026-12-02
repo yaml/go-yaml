@@ -540,3 +540,35 @@ test('theme toggle is first and remembers light mode', async ({page}) => {
   await page.getByRole('button', {name: 'Switch to dark mode'}).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
+
+test('command preview closes by tapping Close', async ({page}) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  for (const size of [{width: 1400, height: 900}, {width: 390, height: 844}]) {
+    await page.setViewportSize(size);
+    await open(page);
+    await key(page, '\x0c');
+    await action(page, 'paste', 'a: b');
+    await page.getByRole('button', {name: 'Show CLI command', exact: true}).click();
+    await expect.poll(() => screen(page)).toContain('[Close]');
+    expect(await screen(page)).not.toContain('Press any key');
+    const button = await page.locator('.xterm-rows span').filter({hasText: '[Close]'}).first().evaluate(el => {
+      const text = el.firstChild;
+      const start = text.textContent.indexOf('[Close]');
+      const range = document.createRange();
+      range.setStart(text, start);
+      range.setEnd(text, start + 7);
+      const rect = range.getBoundingClientRect();
+      return {x: rect.x + rect.width / 2, y: rect.y + rect.height / 2};
+    });
+    await page.mouse.click(button.x, button.y);
+
+    await expect.poll(() => screen(page)).not.toContain('[Close]');
+    await expect.poll(() => screen(page)).toContain('INPUT');
+    await page.getByRole('button', {name: 'Show CLI command', exact: true}).click();
+    await expect.poll(() => screen(page)).toContain('[Close]');
+    const bounds = await page.locator('.xterm-screen').boundingBox();
+    await page.mouse.click(bounds.x + 1, bounds.y + 1);
+    await expect.poll(() => screen(page)).not.toContain('[Close]');
+    await expect.poll(() => screen(page)).toContain('INPUT');
+  }
+});

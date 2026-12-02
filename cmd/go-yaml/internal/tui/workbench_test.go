@@ -1126,7 +1126,7 @@ func TestCommandPopupClosesOnAnyKey(t *testing.T) {
 		w := testWorkbench(t)
 		w.modal = "./go-yaml -y"
 		input := w.base.input.Value()
-		if !strings.Contains(w.View(), "Press any key to close") {
+		if !strings.Contains(w.View(), "[Close]") {
 			t.Fatal("missing dismissal hint")
 		}
 		_, cmd := w.Update(key)
@@ -1632,4 +1632,21 @@ func TestPhoneMaximizeFocusedPane(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCommandCloseClick(t *testing.T) {
+	w := testWorkbench(t)
+	w.modal = "./go-yaml -y"
+	view := ansi.Strip(w.View())
+	for y, line := range strings.Split(view, "\n") {
+		if x := strings.Index(line, "[Close]"); x >= 0 {
+			x = ansi.StringWidth(line[:x])
+			w.mouse(tea.MouseMsg{X: x + 2, Y: y, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+			if w.modal != "" {
+				t.Fatal("close did not dismiss")
+			}
+			return
+		}
+	}
+	t.Fatal("missing Close")
 }

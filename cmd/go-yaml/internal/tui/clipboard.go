@@ -17,7 +17,7 @@ func (m *tuiModel) showCommand(command string) tea.Cmd {
 	m.commandGeneration++
 	generation := m.commandGeneration
 	m.modalTitle = "Run as CLI. Copying command..."
-	m.modal = command + "\n\nEsc: close"
+	m.modal = command
 	write := m.copyClipboard
 	if write == nil {
 		write = writeClipboard
@@ -34,6 +34,6 @@ func (m *tuiModel) commandView() string {
 		width = 90
 	}
 	title := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("45")).Render(m.modalTitle)
-	box := lipgloss.NewStyle().Width(width).Border(lipgloss.RoundedBorder()).Padding(1, 2).Render(title + "\n\n" + m.modal)
+	box := lipgloss.NewStyle().Width(width).Border(lipgloss.RoundedBorder()).Padding(1, 2).Render(title + "\n\n" + m.modal + "\n\n" + workButton("[Close]", false))
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, box)
 }
