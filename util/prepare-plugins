@@ -135,11 +135,21 @@ my $stage = "$root/.cache/cli-plugins";
 remove_tree($stage);
 make_path($stage);
 copy_tree("$root/cmd/go-yaml", $stage);
+find({no_chdir => 1, wanted => sub {
+    return unless /\.go\z/ && -f $_;
+    my $path = $File::Find::name;
+    open my $file, '<', $path or die "$path: $!";
+    local $/;
+    my $source = <$file>;
+    close $file or die "$path: $!";
+    $source =~ s{go.yaml.in/yaml/v4/cmd/go-yaml/internal/}
+                {go.yaml.in/yaml/v4/plugin-cli/internal/}g;
+    write_file($path, $source);
+}}, $stage);
 
-run_go($stage, 'mod', 'init', 'go.yaml.in/yaml/v4/plugin-cli');
+run_go($stage, 'mod', 'edit', '-module=go.yaml.in/yaml/v4/plugin-cli');
 run_go($stage, 'mod', 'edit', '-go=1.24');
 run_go($stage, 'mod', 'edit', "-replace=go.yaml.in/yaml/v4=$root");
-run_go($stage, 'get', 'go.yaml.in/yaml/v4@v4.0.0-rc.6');
 for my $plugin (@plugins) {
     write_file("$stage/$plugin->{api}.go", $plugin->{source});
     run_go($stage, 'mod', 'edit',

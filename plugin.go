@@ -180,3 +180,9 @@ func WithNamedPlugin(api string) Option {
 		return WithPlugin(p)(o)
 	}
 }
+
+// RegisteredPlugins returns a sorted snapshot of the linked plugin registrations.
+// Registration does not imply that an implementation is enabled.
+func RegisteredPlugins() []PluginRegistration {
+	return pluginRegistry.Registrations()
+}

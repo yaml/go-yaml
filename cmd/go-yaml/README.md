@@ -10,6 +10,79 @@ Below is a summary of its capabilities:
 See [LICENSE](../../LICENSE) and [NOTICE](../../NOTICE) for licensing details,
 including the MIT license retained by the listed libyaml-derived files.
 
+## Module layout and local builds
+
+The CLI has its own Go module in this directory, within the library repository.
+TUI and clipboard dependencies belong only to this module.
+The library's root module remains dependency-free.
+Make generates an ignored `.cache/cli-work/go.work` using both modules.
+Local CLI builds and tests
+always use the library source from the same checkout.
+
+Run these commands from the repository root:
+
+```sh
+make cli
+make test-cmd
+make test-cli-build
+make tidy
+```
+
+Run `make cli-workspace` before using direct Go commands.
+Within `make shell`, use
+`GOWORK="$PWD/.cache/cli-work/go.work" go test ./cmd/go-yaml/...`.
+For installation from a checkout, use the same GOWORK setting with
+`go install ./cmd/go-yaml`.
+Ordinary Go commands and `make shell` do not activate this workspace.
+A root `go test ./...` does not include nested modules.
+Use `GOWORK=off` when checking the library independently of the CLI.
+`make tidy` maintains both modules, using a temporary local library replacement
+for the CLI without recording that replacement in its published `go.mod`.
+Configured builds copy the CLI module's dependency pins and replace the library
+with the same checkout.
+
+### Coordinated releases
+
+Both modules stay in this repository and should be released from the same commit.
+Before tagging, set the CLI's library requirement to the intended library
+release version and run the combined checks above.
+Publish the library version first, then the CLI module version.
+Go requires nested-module tags with the `cmd/go-yaml/` prefix, for example
+`cmd/go-yaml/v0.1.0`; the CLI module path has no trailing major-version suffix,
+so it uses v0/v1 module versions independently of the library's v4 numbering.
+The library requirement ties each CLI release to its matching library release.
+
+The package installation path remains `go.yaml.in/yaml/v4/cmd/go-yaml`.
+The first nested CLI release must depend on a library version containing this
+module split: older library archives still include the CLI package and produce
+an ambiguous-import error outside the workspace.
+Until that coordinated release, build this development version with `make cli`.
+The temporary library pin refers to the published base commit; it is replaced
+by the workspace during development and must be advanced before release.
+
+## Version information
+
+Run `go-yaml --version` to show the CLI and library versions separately.
+Installed releases use Go module build information.
+Make builds derive both versions from their respective Git tags, including
+commit distance and tracked changes, for example `v4.0.0+12-6dd3bf8-dirty`.
+Until a CLI tag exists, local builds use a display-only `v0.0.0` baseline
+with the commit count relative to the local `origin/main` reference.
+Direct development builds without version metadata report `(devel)`.
+
+## Multiple output formats
+
+Specify multiple output flags to process the same input in command-line order.
+Each output is separated from the next by a blank line.
+Repeated formats are supported.
+
+```bash
+./go-yaml -Y -J -E <<<'foo: bar'
+```
+
+This prints YAML preserved, JSON pretty, and detailed events, in that order.
+With `--tui`, these flags select separate output panes instead.
+
 ## Features
 
 ### YAML Parsing and Encoding
@@ -128,6 +201,11 @@ Use `plugin: {alias-data: {stream: false}}` for document scope or
 Set `plugin: {alias-data: {path: true}}` in an options file for dotted paths
 such as `*settings.server.port` and `*items.3.name`.
 This also enables stream anchors unless `stream: false` is explicit.
+Run `go-yaml --plugin` to list the plugin implementations linked into the
+executable, including configured build plugins and their available versions.
+`--plugin help`, `--plugin ?`, and `--plugin=` also list plugins.
+Default implementation labels describe selection defaults, not activation.
+
 Optional plugin implementations must be selected while building the command.
 
 `PLUGIN` contains only the plugin selector DSL:
@@ -151,7 +229,8 @@ make cli PLUGIN=error-format
 ./go-yaml --plugin=error-format -j data.yaml
 ```
 
-`PLUGIN` and `--plugin` never name files and never contain YAML.
+`PLUGIN` names a plugin selector.
+`--plugin` also accepts a YAML mapping, including an `import` entry.
 For optional implementations, the build resolves the newest v-prefixed plugin
 release when a selector omits the version.
 Core implementations such as `error-format` are unversioned within the
@@ -285,3 +364,72 @@ Typed loading requires YAML text input and cannot be combined with token,
 event, node, or preserved YAML (`-Y`) output.
 Use `--from=yaml` when input resembles a CLI inspection representation.
 See [reporting typed issues](../../docs/reporting.md) for fixture examples.
+
+## Interactive workbench
+
+Run `go-yaml` without arguments, or use `--tui`, for the interactive workbench.
+Compare up to six independently configured output panes with the same input.
+Help and Options open as centered overlays above the workspace.
+Close them with Escape, the Close button, or a click outside the overlay.
+Turn off **Modal layover** in main Options to use side panes instead.
+The session saves this as `layover-options`.
+Phone layouts keep Help and Options full-screen.
+Open a saved session in the browser with `go-yaml --web my-session.yaml`.
+
+Use Ctrl-P followed by 0 for Input or 1-6 for the matching output pane.
+Ctrl-G gives the focused output to Input, and Ctrl-T inserts a literal tab.
+Ctrl-V opens the focused pane in an editor.
+Text panes use `$VISUAL`, then `$EDITOR`, then `vim`; Options uses Vim.
+Ctrl-V anywhere in Options edits the session YAML, including each output's
+`plugins:` configuration.
+The Option settings and Plugin settings menus read, write, and copy settings;
+both can share a file with plugins under a top-level `plugins:` mapping.
+
+See the [full TUI guide](internal/tui/README.md) for controls, layouts,
+session files, personal defaults, and sharing bug reproductions.
+
+### Plugin mappings on the command line
+
+In addition to selectors, `--plugin` accepts a YAML mapping:
+
+```bash
+./go-yaml -y --plugin='{tab-indent: {mode: auto, dump: tabs}}' input.yaml
+```
+
+Repeated arguments apply in order.
+A later entry replaces the complete configuration for the same plugin API.
+Mappings must contain exactly one YAML document with unique keys.
+The TUI exposes these settings independently for each output, including
+external plugin-file references; see the [TUI guide](internal/tui/README.md#plugins).
+
+Import plugin settings with `--plugin='{import: plugin-config-file.yaml}'`.
+The file may contain a plugin mapping directly, or a full CLI configuration
+with a top-level `plugins:` mapping; other sections are ignored.
+Relative imports resolve from the working directory for CLI arguments and from
+the containing file's directory for nested imports.
+Entries alongside `import` override imported entries for the same API.
+
+## Browser workbench
+
+From a source checkout, run `make cli-serve` and open `http://localhost:8000`.
+The browser version runs the shared TUI and YAML processing locally through
+WebAssembly, with a Vim-style editor and session YAML import/export.
+Run `make cli-publish` to publish the static build through the `gh-pages` branch.
+See [the browser guide](web/README.md) for configuration, publishing, and tests.
+
+## Sharing sessions
+
+Use `[Share]` beside `[Help]` to generate and copy a session URL.
+In the terminal, `[Web]` opens the current session in your default browser
+using `xdg-open` on Linux or `open` on macOS.
+You can click it or use Tab and Enter/Space.
+If opening fails, use Share to copy the URL instead.
+Click the terminal title `go-yaml` to open the build repository on GitHub.
+Builds from a GitHub fork use the fork's origin URL.
+Paste a share URL by itself into INPUT to load it without a network request.
+The imported session follows the current autosave destination.
+
+`go-yaml --share FILE` prints a URL from session YAML or ordinary input.
+`go-yaml --web [FILE]` opens it in the browser; without FILE it uses fresh
+defaults and example input. Both accept `-` for stdin.
+See the [browser sharing guide](web/README.md#share-sessions) for encoding, limits, and fork defaults.
