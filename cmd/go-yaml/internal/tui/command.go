@@ -22,6 +22,16 @@ func tuiCLICommand(binary, cwd string, args []string, input ...string) (string, 
 	if !strings.HasPrefix(relative, "../") {
 		relative = "./" + relative
 	}
+	// Generated pane arguments start with the output format.
+	// Put it last in the displayed command without changing processing args.
+	if len(args) > 0 {
+		for _, mode := range tuiModes {
+			if args[0] == mode {
+				args = append(append([]string{}, args[1:]...), args[0])
+				break
+			}
+		}
+	}
 	parts := []string{shellQuote(relative)}
 	for _, arg := range args {
 		parts = append(parts, shellQuote(arg))

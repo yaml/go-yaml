@@ -19,13 +19,8 @@ Use `--tui` to supply CLI options or an input filename:
 ```bash
 ./go-yaml --tui -J example.yaml
 printf 'a: b\n' | ./go-yaml --tui
-./go-yaml --session=my-session.yaml
+./go-yaml --web my-session.yaml
 ```
-
-Bare `--session` restores the built-in example input while retaining saved
-formats and options; `--session FILE` opens a named session.
-An explicit empty value (`--session=`) also restores the example input.
-This input reset takes precedence over piped input or an input operand.
 
 A controlling terminal is required.
 An input filename or piped input overrides the session's input.
@@ -33,9 +28,7 @@ Output format flags select one to six panes in command-line order, including
 repeated formats: `./go-yaml --tui -Y -e -j`.
 Other processing flags apply to all outputs selected this way.
 Without format flags, processing flags initialize output pane 1.
-`--session` selects a session file, rather than a YAML input document.
-The file must exist, and subsequent saves update that same file.
-Relative paths are resolved from the working directory.
+
 
 ## Navigation and controls
 
@@ -184,13 +177,12 @@ started with explicit `--tui`.
 Starting `./go-yaml` without arguments does not read this template.
 Selection order is:
 
-1. An explicit `--session=FILE` uses that file directly.
-2. An existing local `.go-yaml.yaml` restores the local session.
-3. With `--tui`, the home template initializes a new local session.
-4. Otherwise, built-in defaults and example input are used.
+1. An existing local `.go-yaml.yaml` restores the local session.
+2. With `--tui`, the home template initializes a new local session.
+3. Otherwise, built-in defaults and example input are used.
 
 Ordinary local saves never modify the home template.
-To edit it directly, explicitly select it with `--session`.
+Edit the home template directly with a text editor.
 When selected, malformed home templates produce an error.
 Existing `.go-yaml` files are renamed automatically.
 Legacy directory sessions migrate with their old files retained in a numbered
@@ -224,7 +216,7 @@ Invalid edits offer re-edit or discard; discard restores the last valid state.
 Editing cached output alone does not trigger processing.
 
 Share a session file alongside a bug report or pull request.
-The recipient can run `go-yaml --session=FILE` to open it directly.
+The recipient can run `go-yaml --web FILE` to open it directly.
 CLI arguments that reference external files or plugins still require those
 resources; the session embeds input and results, not external dependencies.
 
@@ -393,10 +385,16 @@ clipboard behavior, and filesystem/environment limitations.
 ## Sharing sessions
 
 Use `[Share]` beside `[Help]` to generate and copy a session URL.
+In the terminal, `[Web]` opens the current session in your default browser
+using `xdg-open` on Linux or `open` on macOS.
+You can click it or use Tab and Enter/Space.
+If opening fails, use Share to copy the URL instead.
+Click the terminal title `go-yaml` to open the build repository on GitHub.
+Builds from a GitHub fork use the fork's origin URL.
 Paste a share URL by itself into INPUT to load it without a network request.
 The imported session follows the current autosave destination.
 
-`go-yaml --share session.yaml` prints a URL, and `go-yaml --unshare URL`
-prints session YAML. Either option accepts `-` for stdin.
-Use `--share-base-url URL` to override the browser address.
+`go-yaml --share FILE` prints a URL from session YAML or ordinary input.
+`go-yaml --web [FILE]` opens it in the browser; without FILE it uses fresh
+defaults and example input. Both accept `-` for stdin.
 See the [browser sharing guide](../../web/README.md#share-sessions) for encoding, limits, and fork defaults.

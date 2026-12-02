@@ -58,6 +58,9 @@ func main() {
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	reader, writer := io.Pipe()
 	services := &tui.BrowserHost{
+		InputArea: func(x, y, width, height int, focused bool) {
+			host.Call("inputArea", x, y, width, height, focused)
+		},
 		ShareLoaded:      func(link string) { host.Call("shareLoaded", link) },
 		ShareBase:        func() string { return host.Call("shareBase").String() },
 		PhoneOrientation: func() string { return host.Call("phoneOrientation").String() },

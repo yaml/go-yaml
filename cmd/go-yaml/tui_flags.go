@@ -55,9 +55,9 @@ func trackOutputFlags(flags *flag.FlagSet, outputs *[]string) {
 	}
 }
 
-// optionalSessionArgs supplies an empty value only for a bare session flag.
+// optionalWebArgs supplies an empty value only for a bare web flag.
 // Respect flag values and positional boundaries so filenames stay untouched.
-func optionalSessionArgs(args []string, flags *flag.FlagSet) []string {
+func optionalWebArgs(args []string, flags *flag.FlagSet) []string {
 	result := append([]string(nil), args...)
 	for i := 0; i < len(result); i++ {
 		arg := result[i]
@@ -72,7 +72,7 @@ func optionalSessionArgs(args []string, flags *flag.FlagSet) []string {
 		if f == nil {
 			break
 		}
-		if name == "session" && (i+1 == len(result) || strings.HasPrefix(result[i+1], "-")) {
+		if name == "web" && (i+1 == len(result) || (result[i+1] != "-" && strings.HasPrefix(result[i+1], "-"))) {
 			result[i] = arg + "="
 			continue
 		}

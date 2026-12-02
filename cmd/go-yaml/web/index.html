@@ -10,15 +10,7 @@
 <body>
   <header>
     <nav aria-label="CLI actions">
-      <div class="nav-group">
-        <button id="session-menu-button" popovertarget="session-menu"></button>
-        <div id="session-menu" popover>
-          <button id="import">Import session</button>
-          <button id="export">Export session</button>
-        </div>
-      </div>
       <div id="actions" class="nav-group"></div>
-      <div id="help-actions" class="nav-group"></div>
     </nav>
     <span id="status" role="status">Loading CLI...</span>
   </header>
@@ -55,6 +47,7 @@ make cli
         processing behavior, and session YAML format.</p>
 
       <h3>Start with input, compare outputs</h3>
+      <p>On a phone, swipe vertically inside a pane to scroll its contents.</p>
       <ol>
         <li>Type or paste in INPUT, or open the input in the editor with
           the pencil button.</li>
@@ -117,18 +110,17 @@ make cli
         by itself into INPUT in the browser or terminal to load its session.
         Opening the link loads it ahead of your saved session. Anyone with the
         link can read its input and settings; no upload is required.</p>
-      <p>Long links may be truncated by sharing apps. Use Export session for
-        larger sessions. External files and resolved environment values are
+      <p>Long links may be truncated by sharing apps. Copy session YAML from
+        the settings editor for larger sessions. External files and resolved environment values are
         not embedded in the link.</p>
       <p>Alias-data uses a simulated browser environment:
         HOME=/home/yaml, PATH=/usr/local/bin:/usr/bin:/bin, USER=yaml,
         TMPDIR=/tmp, EDITOR=vim. The terminal uses your real environment.</p>
       <h3>Save and exchange sessions</h3>
-      <p>Sessions autosave in this browser for this site path. Import session and
-        Export session in the hamburger menu exchange YAML files with the terminal version of the
-        CLI. Export a file for a durable copy: clearing browser storage
-        removes saved sessions.</p>
-      <p>If storage is unavailable, you can keep working and export your session, but it may
+      <p>Sessions autosave in this browser for this site path. Share links
+        exchange sessions with the terminal CLI. Clearing browser storage
+        removes saved sessions; copy the settings YAML for a durable backup.</p>
+      <p>If storage is unavailable, you can keep working, but your session may
         not survive closing or reloading the page.</p>
       <p>Show CLI command produces a command for running the active output's
         configuration with the native <code>go-yaml</code> CLI.</p>
@@ -140,11 +132,9 @@ make cli
       <dl class="help-shortcuts">
         <dt>Ctrl-G</dt><dd>Give focused output to input (keyboard only)</dd>
         <dt>Ctrl-H</dt><dd>Show the compact TUI help pane</dd>
-        <dt>Ctrl-L</dt><dd>Next layout configuration</dd>
+        <dt>Ctrl-L</dt><dd>Clear and focus INPUT</dd>
         <dt>Ctrl-O</dt><dd>Open option settings for the current focus</dd>
-        <dt>Ctrl-R</dt><dd>Run visible outputs</dd>
         <dt>Ctrl-S</dt><dd>Show CLI command for the active output</dd>
-        <dt>Ctrl-T</dt><dd>Insert a hard tab in input</dd>
         <dt>Ctrl-V</dt><dd>Paste</dd>
         <dt>Ctrl-X</dt><dd>Toggle maximized pane</dd>
         <dt>Ctrl-P, then 0</dt><dd>Focus INPUT</dd>
@@ -157,14 +147,15 @@ make cli
   <dialog id="editor-dialog">
     <div class="editor-heading">
       <h2 id="editor-title">Editor</h2>
-      <label>Mode <select id="editor-mode">
+      <select id="editor-mode" aria-label="Editor mode">
         <option value="normal">Normal</option>
         <option value="vim">Vim</option>
-      </select></label>
+      </select>
+      <button id="editor-tab" type="button">Tab</button>
+      <div class="editor-actions"><button id="apply">Save</button><button id="cancel">Cancel</button></div>
     </div>
     <div id="editor"></div>
     <p id="editor-error" role="alert"></p>
-    <footer><button id="apply">Save</button><button id="cancel">Cancel</button></footer>
   </dialog>
   <dialog id="file-dialog">
     <h2 id="file-title">Settings file</h2>

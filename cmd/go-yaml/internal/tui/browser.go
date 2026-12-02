@@ -16,6 +16,7 @@ import (
 
 // BrowserHost supplies browser services without coupling the model to JavaScript.
 type BrowserHost struct {
+	InputArea        func(x, y, width, height int, focused bool)
 	ShareLoaded      func(string)
 	ShareBase        func() string
 	PhoneOrientation func() string
@@ -58,17 +59,6 @@ func NewBrowserProgram(host *BrowserHost, input io.Reader, output io.Writer) *te
 
 func (w *workbench) browserAction(a BrowserAction) tea.Cmd {
 	switch a.Name {
-	case "import":
-		return w.browserFile(false, "session")
-	case "export":
-		w.settings.Input = w.base.input.Value()
-		data, err := encodeWorkspace(w.settings)
-		if err == nil {
-			err = w.host.Download("go-yaml-session.yaml", string(data))
-		}
-		if err != nil {
-			w.status = err.Error()
-		}
 	case "copy":
 		text := w.base.input.Value()
 		if w.focus.kind != "input" {
@@ -227,10 +217,7 @@ func (w *workbench) browserHelp(rows []string) []string {
 	}
 	var out []string
 	for _, row := range rows {
-		if strings.Contains(row, "Ctrl-L") {
-			row = strings.ReplaceAll(row, "clear and focus input pane", "next layout configuration")
-		}
-		if !strings.Contains(row, "suspend") && !strings.Contains(row, "Ctrl-C") && !strings.Contains(row, "Ctrl-Q") && !strings.Contains(row, "Ctrl-N") && !strings.Contains(row, "Ctrl-V") {
+		if !strings.Contains(row, "suspend") && !strings.Contains(row, "Ctrl-C") && !strings.Contains(row, "Ctrl-Q") && !strings.Contains(row, "Ctrl-N") && !strings.Contains(row, "Ctrl-V") && !strings.Contains(row, "Ctrl-R") && !strings.Contains(row, "Ctrl-T") {
 			out = append(out, strings.ReplaceAll(row, "(default vim)", "(Normal or Vim)"))
 		}
 	}

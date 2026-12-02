@@ -174,7 +174,7 @@ func TestWorkspaceGeometry(t *testing.T) {
 							t.Fatalf("out of bounds %s %v: %+v", layout, size, r)
 						}
 						for j, q := range rects {
-							if j < i && q.w > 0 && r.x < q.x+q.w && q.x < r.x+r.w && r.y < q.y+q.h && q.y < r.y+r.h {
+							if i != 1 && j != 1 && j < i && q.w > 0 && r.x < q.x+q.w && q.x < r.x+r.w && r.y < q.y+q.h && q.y < r.y+r.h {
 								t.Fatal("overlapping panes")
 							}
 						}
@@ -293,7 +293,7 @@ func TestWorkspaceConfigEditRecoveryAndReset(t *testing.T) {
 		t.Fatal("edit ran wrong slots")
 	}
 	w.sidebar = "global"
-	w.globalRow = 4
+	w.globalRow = 5
 	w.activateSide()
 	if w.settings.Count != 2 || w.base.input.Value() != exampleInput {
 		t.Fatal("global reset")
@@ -350,11 +350,12 @@ func TestWorkspaceHeaderConfigAndOutsideMenu(t *testing.T) {
 	w.setFocus(workFocus{"output", 0})
 	w.openSide("output")
 	w.geometry()
-	r := w.panes[1].rect
-	w.mouse(tea.MouseMsg{X: r.x + 19, Y: r.y + 1, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
-	if w.sidebar != "output" || w.active != 1 || w.focus.kind != "side" {
-		t.Fatal("clicking another output Options should keep it open")
+	w.mouse(tea.MouseMsg{X: 0, Y: 0, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	if w.sidebar != "" || w.active != 0 {
+		t.Fatal("outside click should dismiss without activating background")
 	}
+	w.setFocus(workFocus{"output", 1})
+	w.openSide("output")
 	w.panes[1].editor.controls.selected = 0
 	w.activateSide()
 	w.mouse(tea.MouseMsg{X: w.width - 1, Y: w.height - 1, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
@@ -532,7 +533,7 @@ func TestColumnsGridAndNarrowSidebar(t *testing.T) {
 	for _, side := range []string{"global", "output", "help"} {
 		w.openSide(side)
 		w.geometry()
-		if w.sideRect.w == 0 || w.inputRect.w == 0 || w.inputRect.x < w.sideRect.x+w.sideRect.w {
+		if w.sideRect.w == 0 || w.inputRect.w == 0 || w.sideRect.x != (w.width-w.sideRect.w)/2 {
 			t.Fatal("sidebar replaced focused input")
 		}
 	}
@@ -762,7 +763,7 @@ func TestMouseSupportToggle(t *testing.T) {
 	w.globalRow = 1
 	w.setFocus(workFocus{kind: "side"})
 	rows := w.sideRows()
-	if !strings.Contains(rows[1], "Mouse support") {
+	if !strings.Contains(rows[2], "Mouse support") {
 		t.Fatal("mouse toggle must follow live run")
 	}
 	cmd := w.activateSide()
@@ -822,8 +823,8 @@ func TestHelpSidebarFitsAndWraps(t *testing.T) {
 	if !strings.Contains(view, "terminals.") {
 		t.Fatal("narrow help should wrap instead of truncate")
 	}
-	if w.width-w.sideRect.w < 28 {
-		t.Fatal("help consumed the workspace")
+	if w.inputRect.w == 0 {
+		t.Fatal("help replaced the workspace")
 	}
 }
 
@@ -954,7 +955,7 @@ func TestMaximizePaneRestoresLayout(t *testing.T) {
 		expected := tuiRect{0, 1, w.width, w.height - 3}
 		switch target.kind {
 		case "input":
-			if w.inputRect != expected || w.sideRect.w != 0 {
+			if w.inputRect != expected || w.sideRect.w == 0 {
 				t.Fatal("input not maximized")
 			}
 		case "output":
@@ -962,7 +963,7 @@ func TestMaximizePaneRestoresLayout(t *testing.T) {
 				t.Fatal("output not maximized")
 			}
 		case "side":
-			if w.sideRect != expected || w.inputRect.w != 0 {
+			if w.sideRect != expected {
 				t.Fatal("sidebar not maximized")
 			}
 		}
@@ -1313,7 +1314,7 @@ func TestDropdownAnchors(t *testing.T) {
 		w.globalRow = row
 		w.activateSide()
 		r := w.menuRect()
-		if r.y != w.sideRect.y+3+row {
+		if r.y != w.sideRect.y+3+row*2 {
 			t.Fatalf("global row %d: %+v", row, r)
 		}
 	}
@@ -1573,5 +1574,62 @@ func TestControlVEditsFocusedPane(t *testing.T) {
 			t.Fatal("output did not open snapshot")
 		}
 		w.Update(workEditor{discardPath: w.editorPath})
+	}
+}
+
+func TestLayoverOptionsToggleAndPersistence(t *testing.T) {
+	w := testWorkbench(t)
+	w.width, w.height = 160, 50
+	w.geometry()
+	input := w.inputRect
+	w.openSide("global")
+	if w.inputRect != input || w.sideRect.x == 0 {
+		t.Fatal("default overlay rearranged the workspace")
+	}
+	w.globalRow = 4
+	w.activateSide()
+	if w.settings.Layover || w.inputRect.x == 0 || w.sideRect.x != 0 {
+		t.Fatal("disabling layover did not restore side panes")
+	}
+	data, err := encodeWorkspace(w.settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := decodeWorkspace(data)
+	if err != nil || saved.Layover {
+		t.Fatal("layover setting did not round trip", err)
+	}
+	w.activateSide()
+	if !w.settings.Layover || w.inputRect != input {
+		t.Fatal("enabling layover did not restore overlay")
+	}
+}
+
+func TestPhoneMaximizeFocusedPane(t *testing.T) {
+	for _, orientation := range []string{"portrait", "landscape"} {
+		t.Run(orientation, func(t *testing.T) {
+			w := testWorkbench(t)
+			w.host = &BrowserHost{PhoneOrientation: func() string {
+				return orientation
+			}}
+			for _, focus := range []workFocus{{kind: "input"}, {kind: "output", slot: 2}} {
+				w.setFocus(focus)
+				w.geometry()
+				input, output := w.inputRect, w.panes[2].rect
+				w.toggleMaximize()
+				full := tuiRect{0, 1, w.width, w.height - 3}
+				if focus.kind == "input" {
+					if w.inputRect != full || w.panes[2].rect.w != 0 {
+						t.Fatal("input did not maximize")
+					}
+				} else if w.panes[2].rect != full || w.inputRect.w != 0 {
+					t.Fatal("output did not maximize")
+				}
+				w.toggleMaximize()
+				if w.inputRect != input || w.panes[2].rect != output {
+					t.Fatal("phone layout was not restored")
+				}
+			}
+		})
 	}
 }

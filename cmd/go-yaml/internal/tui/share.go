@@ -101,7 +101,7 @@ func UnshareSession(link string) ([]byte, error) {
 	return encodeWorkspace(s)
 }
 
-func (w *workbench) share() tea.Cmd {
+func (w *workbench) sessionURL() (string, error) {
 	w.settings.Input = w.base.input.Value()
 	data, err := encodeWorkspace(w.settings)
 	base := ShareBaseURL
@@ -112,6 +112,11 @@ func (w *workbench) share() tea.Cmd {
 	if err == nil {
 		link, err = ShareSession(data, base)
 	}
+	return link, err
+}
+
+func (w *workbench) share() tea.Cmd {
+	link, err := w.sessionURL()
 	if err != nil {
 		w.status = err.Error()
 		return nil
@@ -144,4 +149,33 @@ func (w *workbench) importShare(text string) (bool, tea.Cmd) {
 	}
 	w.status = "Shared session loaded"
 	return true, cmd
+}
+
+// ShareInput wraps ordinary input in defaults or preserves a recognized session.
+func ShareInput(data []byte, fresh bool) (string, error) {
+	if len(data) > 8<<20 {
+		return "", errors.New("input exceeds 8 MiB")
+	}
+	var header map[string]any
+	if !fresh && yaml.Load(data, &header, yaml.WithSingleDocument()) == nil {
+		_, marker := header["go-yaml"]
+		_, input := header["input"]
+		_, outputs := header["outputs"]
+		_, args := header["args"]
+		_, output := header["output"]
+		version := header["version"]
+		if marker || input && outputs || (version == 1 || version == 2) && (args || output) {
+			return ShareSession(data, ShareBaseURL)
+		}
+	}
+	s := defaultWorkspace()
+	s.Input = string(data)
+	if fresh {
+		s.Input = exampleInput
+	}
+	encoded, err := encodeWorkspace(s)
+	if err != nil {
+		return "", err
+	}
+	return ShareSession(encoded, ShareBaseURL)
 }

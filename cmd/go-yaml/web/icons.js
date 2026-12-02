@@ -1,5 +1,7 @@
 // Local SVG icons keep toolbar rendering independent of fonts and emoji sets.
 const paths = {
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+  moon: '<path d="M20 14a8 8 0 0 1-10-10 9 9 0 1 0 10 10Z"/>',
   menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2l-1.5 1v2m0 3h.01"/>',
   clear: '<path d="m14 3 7 7-10 10H7l-4-4L14 3ZM8 11l7 7m-4 2h10"/>',

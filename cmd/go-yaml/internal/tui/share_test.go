@@ -115,3 +115,35 @@ func TestShareStatusExpiry(t *testing.T) {
 		t.Fatal("old expiry cleared a newer copy")
 	}
 }
+
+func TestShareInputFiles(t *testing.T) {
+	for _, input := range []string{"", "a: b\n", "broken: [", "one\n---\ntwo\n"} {
+		link, err := ShareInput([]byte(input), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := UnshareSession(link)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := decodeWorkspace(data)
+		if err != nil || s.Input != input || s.Count != 2 {
+			t.Fatalf("input lost: %+v %v", s, err)
+		}
+	}
+	link, err := ShareInput(nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := UnshareSession(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := decodeWorkspace(data)
+	if err != nil || s.Input != exampleInput {
+		t.Fatal("missing example", err)
+	}
+	if _, err := ShareInput([]byte("go-yaml: test\noutputs: invalid\n"), false); err == nil {
+		t.Fatal("invalid session treated as ordinary input")
+	}
+}

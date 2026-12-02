@@ -63,6 +63,7 @@ type outputSettings struct {
 type workspaceSettings struct {
 	GoYAML  string                 `yaml:"go-yaml,omitempty"`
 	Input   string                 `yaml:"input"`
+	Layover bool                   `yaml:"layover-options"`
 	Mouse   bool                   `yaml:"mouse"`
 	Live    bool                   `yaml:"live"`
 	Layout  string                 `yaml:"layout"`
@@ -99,7 +100,7 @@ func defaultOutput() outputSettings {
 }
 
 func defaultWorkspace() workspaceSettings {
-	s := workspaceSettings{GoYAML: "unknown", Mouse: true, Live: true, Layout: "grid", Count: 2, Outputs: map[int]outputSettings{}}
+	s := workspaceSettings{GoYAML: "unknown", Layover: true, Mouse: true, Live: true, Layout: "grid", Count: 2, Outputs: map[int]outputSettings{}}
 	s.Outputs[1] = defaultOutput()
 	s.Outputs[2] = defaultOutput()
 	first, second := s.Outputs[1], s.Outputs[2]
@@ -147,7 +148,7 @@ func decodeWorkspace(data []byte) (workspaceSettings, error) {
 			return workspaceSettings{}, fmt.Errorf("output %s contains both plugin and plugins", outputs.Content[i-1].Value)
 		}
 	}
-	s := workspaceSettings{Mouse: true}
+	s := workspaceSettings{Layover: true, Mouse: true}
 	err := yaml.Load(data, &s, yaml.WithKnownFields(), yaml.WithSingleDocument(), yaml.WithUniqueKeys())
 	if err != nil {
 		return s, err
@@ -255,6 +256,7 @@ func encodeWorkspace(s workspaceSettings) ([]byte, error) {
 		return nil, err
 	}
 	out.WriteString("go-yaml: " + string(encodedVersion) + "\n")
+	fmt.Fprintf(&out, "# Display Help and Options over the workspace\nlayover-options: %t\n\n", s.Layover)
 	fmt.Fprintf(&out, "# Auto-update output panes for input and config changes\nlive: %t\n\n# Enable mouse interaction; disable for terminal text selection\nmouse: %t\n\n# Layout choices: columns, stacked, rows, grid\nlayout: %s\n", s.Live, s.Mouse, s.Layout)
 
 	if s.Split != 0 {

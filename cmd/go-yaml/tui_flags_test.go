@@ -24,20 +24,21 @@ func TestOrderedOutputFlags(t *testing.T) {
 	}
 }
 
-func TestOptionalSessionArgs(t *testing.T) {
+func TestOptionalWebArgs(t *testing.T) {
 	flags := flag.NewFlagSet("test", flag.ContinueOnError)
-	flags.String("session", "", "")
+	flags.String("web", "", "")
 	flags.String("C", "", "")
 	flags.Bool("tui", false, "")
 	for _, tc := range []struct{ input, want []string }{
-		{[]string{"--tui", "--session"}, []string{"--tui", "--session="}},
-		{[]string{"--session", "--tui"}, []string{"--session=", "--tui"}},
-		{[]string{"--session", "named.yaml"}, []string{"--session", "named.yaml"}},
-		{[]string{"-C", "--session"}, []string{"-C", "--session"}},
-		{[]string{"--", "--session"}, []string{"--", "--session"}},
-		{[]string{"input.yaml", "--session"}, []string{"input.yaml", "--session"}},
+		{[]string{"--tui", "--web"}, []string{"--tui", "--web="}},
+		{[]string{"--web", "--tui"}, []string{"--web=", "--tui"}},
+		{[]string{"--web", "-"}, []string{"--web", "-"}},
+		{[]string{"--web", "named.yaml"}, []string{"--web", "named.yaml"}},
+		{[]string{"-C", "--web"}, []string{"-C", "--web"}},
+		{[]string{"--", "--web"}, []string{"--", "--web"}},
+		{[]string{"input.yaml", "--web"}, []string{"input.yaml", "--web"}},
 	} {
-		if got := optionalSessionArgs(tc.input, flags); !reflect.DeepEqual(got, tc.want) {
+		if got := optionalWebArgs(tc.input, flags); !reflect.DeepEqual(got, tc.want) {
 			t.Fatalf("%v: got %v, want %v", tc.input, got, tc.want)
 		}
 	}

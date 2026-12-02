@@ -369,7 +369,12 @@ See [reporting typed issues](../../docs/reporting.md) for fixture examples.
 
 Run `go-yaml` without arguments, or use `--tui`, for the interactive workbench.
 Compare up to six independently configured output panes with the same input.
-Open a saved session with `go-yaml --session=my-session.yaml`.
+Help and Options open as centered overlays above the workspace.
+Close them with Escape, the Close button, or a click outside the overlay.
+Turn off **Modal layover** in main Options to use side panes instead.
+The session saves this as `layover-options`.
+Phone layouts keep Help and Options full-screen.
+Open a saved session in the browser with `go-yaml --web my-session.yaml`.
 
 Use Ctrl-P followed by 0 for Input or 1-6 for the matching output pane.
 Ctrl-G gives the focused output to Input, and Ctrl-T inserts a literal tab.
@@ -415,10 +420,16 @@ See [the browser guide](web/README.md) for configuration, publishing, and tests.
 ## Sharing sessions
 
 Use `[Share]` beside `[Help]` to generate and copy a session URL.
+In the terminal, `[Web]` opens the current session in your default browser
+using `xdg-open` on Linux or `open` on macOS.
+You can click it or use Tab and Enter/Space.
+If opening fails, use Share to copy the URL instead.
+Click the terminal title `go-yaml` to open the build repository on GitHub.
+Builds from a GitHub fork use the fork's origin URL.
 Paste a share URL by itself into INPUT to load it without a network request.
 The imported session follows the current autosave destination.
 
-`go-yaml --share session.yaml` prints a URL, and `go-yaml --unshare URL`
-prints session YAML. Either option accepts `-` for stdin.
-Use `--share-base-url URL` to override the browser address.
+`go-yaml --share FILE` prints a URL from session YAML or ordinary input.
+`go-yaml --web [FILE]` opens it in the browser; without FILE it uses fresh
+defaults and example input. Both accept `-` for stdin.
 See the [browser sharing guide](web/README.md#share-sessions) for encoding, limits, and fork defaults.

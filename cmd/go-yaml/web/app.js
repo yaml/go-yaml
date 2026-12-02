@@ -2,11 +2,11 @@ import {iconButton} from './icons.js';
 import {Terminal} from '@xterm/xterm';
 import {FitAddon} from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import {Compartment, EditorState} from '@codemirror/state';
-import {EditorView, keymap, lineNumbers} from '@codemirror/view';
-import {defaultKeymap, history, historyKeymap} from '@codemirror/commands';
+import {Compartment, EditorState, Prec} from '@codemirror/state';
+import {Decoration, EditorView, MatchDecorator, ViewPlugin, keymap, lineNumbers} from '@codemirror/view';
+import {defaultKeymap, history, historyKeymap, insertTab} from '@codemirror/commands';
 import {yaml} from '@codemirror/lang-yaml';
-import {vim, Vim} from '@replit/codemirror-vim';
+import {getCM, vim, Vim} from '@replit/codemirror-vim';
 
 const assetURL = name => {
   const url = new URL(name, import.meta.url);
@@ -23,6 +23,8 @@ const repositoryLink = $('repository-link');
 repositoryLink.href = __REPOSITORY_URL__;
 function positionRepositoryLink() {
   const rect = $('terminal').querySelector('.xterm-screen').getBoundingClientRect();
+  document.documentElement.style.setProperty('--terminal-input-top', `${rect.top}px`);
+  document.documentElement.style.setProperty('--terminal-input-left', `${rect.left}px`);
   repositoryLink.hidden = !terminal.buffer.active.getLine(0)?.translateToString(true).startsWith('go-yaml  ');
   Object.assign(repositoryLink.style, {
     left: `${rect.left}px`, top: `${rect.top}px`,
@@ -34,13 +36,101 @@ terminal.onRender(positionRepositoryLink);
 let running = false;
 let volatileSession;
 const sessionKey = `go-yaml:${new URL('.', location.href).pathname}:session`;
-const status = text => {$('status').textContent = text;};
+let statusFadeTimer, statusClearTimer;
+const status = text => {
+  clearTimeout(statusFadeTimer);
+  clearTimeout(statusClearTimer);
+  $('status').classList.remove('fading');
+  $('status').textContent = text;
+  if (text === 'Copied') {
+    statusFadeTimer = setTimeout(() => {
+      $('status').classList.add('fading');
+      statusClearTimer = setTimeout(() => status(''), 250);
+    }, 2000);
+  }
+};
 const action = (name, text = '') => {if (running) window.yamlAction(name, text);};
 const input = text => {if (running) window.yamlInput(text);};
 const control = letter => input(String.fromCharCode(letter.charCodeAt(0) - 96));
-const refocus = () => {if (running) terminal.focus();};
+const touchDevice = () => matchMedia('(pointer: coarse)').matches;
+let inputArea = {x: 0, y: 0, width: 0, height: 0};
+const refocus = () => {if (running && !touchDevice()) terminal.focus();};
+const terminalInput = $('terminal').querySelector('.xterm-helper-textarea');
+// Keep xterm's pointer reporting, but only permit the soft keyboard in input.
+$('terminal').addEventListener('pointerdown', event => {
+  if (!touchDevice()) return;
+  const rect = $('terminal').querySelector('.xterm-screen').getBoundingClientRect();
+  const x = (event.clientX - rect.left) * terminal.cols / rect.width;
+  const y = (event.clientY - rect.top) * terminal.rows / rect.height;
+  const editable = x >= inputArea.x && x < inputArea.x + inputArea.width &&
+    y >= inputArea.y && y < inputArea.y + inputArea.height;
+  terminalInput.readOnly = !editable;
+  if (!editable) terminal.blur();
+}, true);
+terminalInput.readOnly = touchDevice();
 const resize = () => {fit.fit(); positionRepositoryLink(); if (running) window.yamlResize(terminal.cols, terminal.rows);};
 new ResizeObserver(resize).observe($('terminal'));
+function fitVisibleViewport() {
+  const viewport = window.visualViewport;
+  // Preserve browser zoom instead of resizing the app around a magnified view.
+  if (!viewport || Math.abs(viewport.scale - 1) > .01) return;
+  document.documentElement.style.setProperty('--viewport-height', `${viewport.height}px`);
+  document.documentElement.style.setProperty('--viewport-top', `${viewport.offsetTop}px`);
+  positionRepositoryLink();
+}
+window.visualViewport?.addEventListener('resize', fitVisibleViewport);
+window.visualViewport?.addEventListener('scroll', fitVisibleViewport);
+window.addEventListener('resize', fitVisibleViewport);
+fitVisibleViewport();
+// Translate vertical touch gestures into terminal wheel reports for the pane
+// where the gesture began. Leave taps and multi-touch gestures to the browser.
+let touchScroll, suppressTouchClickUntil = 0;
+$('terminal').addEventListener('touchstart', event => {
+  touchScroll = null;
+  if (!running || event.touches.length !== 1) return;
+  const touch = event.touches[0];
+  const rect = $('terminal').querySelector('.xterm-screen').getBoundingClientRect();
+  if (touch.clientX < rect.left || touch.clientX >= rect.right || touch.clientY < rect.top || touch.clientY >= rect.bottom) return;
+  touchScroll = {
+    id: touch.identifier, x: touch.clientX, y: touch.clientY, lastY: touch.clientY,
+    column: Math.floor((touch.clientX - rect.left) * terminal.cols / rect.width) + 1,
+    row: Math.floor((touch.clientY - rect.top) * terminal.rows / rect.height) + 1,
+    step: 3 * rect.height / terminal.rows, pending: 0, active: false,
+  };
+}, {passive: true});
+$('terminal').addEventListener('touchmove', event => {
+  if (!touchScroll) return;
+  if (event.touches.length !== 1) {touchScroll = null; return;}
+  const touch = event.touches[0], gesture = touchScroll;
+  if (touch.identifier !== gesture.id) {touchScroll = null; return;}
+  if (!gesture.active) {
+    const dx = Math.abs(touch.clientX - gesture.x), dy = Math.abs(touch.clientY - gesture.y);
+    if (Math.max(dx, dy) < 8) return;
+    if (dx >= dy) {touchScroll = null; return;}
+    gesture.active = true;
+  }
+  event.preventDefault();
+  gesture.pending += gesture.lastY - touch.clientY;
+  gesture.lastY = touch.clientY;
+  const count = Math.min(24, Math.floor(Math.abs(gesture.pending) / gesture.step));
+  if (count) {
+    const direction = Math.sign(gesture.pending);
+    input(`\x1b[<${direction > 0 ? 65 : 64};${gesture.column};${gesture.row}M`.repeat(count));
+    gesture.pending -= direction * count * gesture.step;
+  }
+}, {passive: false});
+const endTouchScroll = event => {
+  if (touchScroll?.active) {
+    if (event.cancelable) event.preventDefault();
+    suppressTouchClickUntil = Date.now() + 400;
+  }
+  touchScroll = null;
+};
+$('terminal').addEventListener('touchend', endTouchScroll, {passive: false});
+$('terminal').addEventListener('touchcancel', endTouchScroll, {passive: false});
+$('terminal').addEventListener('click', event => {
+  if (Date.now() < suppressTouchClickUntil) {event.preventDefault(); event.stopImmediatePropagation();}
+}, true);
 terminal.onData(input);
 terminal.attachCustomKeyEventHandler(event => {
   if (!running) return false;
@@ -48,11 +138,40 @@ terminal.attachCustomKeyEventHandler(event => {
     const key = event.key.toLowerCase();
     if (key === 'c' || key === 'n' || key === 'q' || key === 'v') return false;
     if ('ghloprst x'.replaceAll(' ', '').includes(key)) {
-      event.preventDefault(); event.stopPropagation(); control(key === 'l' ? 'n' : key); return false;
+      event.preventDefault(); event.stopPropagation(); control(key); return false;
     }
   }
   return true;
 });
+
+const themeKey = sessionKey + ':theme';
+let theme = 'dark';
+try {if (localStorage.getItem(themeKey) === 'light') theme = 'light';} catch {}
+const editorThemeConfig = new Compartment();
+const themeButton = document.createElement('button');
+function applyTheme() {
+  const dark = theme === 'dark';
+  document.documentElement.dataset.theme = theme;
+  terminal.options.theme = {
+    background: dark ? '#240d20' : '#faf7f9',
+    foreground: dark ? '#eeeeee' : '#241a22',
+    cursor: dark ? '#eeeeee' : '#241a22',
+    cursorAccent: dark ? '#240d20' : '#faf7f9',
+    selectionBackground: dark ? '#66505e' : '#c9dfe8',
+  };
+  terminal.options.minimumContrastRatio = dark ? 1 : 4.5;
+  iconButton(themeButton, dark ? 'sun' : 'moon',
+    dark ? 'Switch to light mode' : 'Switch to dark mode');
+}
+themeButton.onclick = () => {
+  theme = theme === 'dark' ? 'light' : 'dark';
+  applyTheme();
+  if (editor) editor.dispatch({effects:
+    editorThemeConfig.reconfigure(EditorView.theme({}, {dark: theme === 'dark'}))});
+  try {localStorage.setItem(themeKey, theme);} catch {}
+};
+$('actions').prepend(themeButton);
+applyTheme();
 
 const helpButton = document.createElement('button');
 iconButton(helpButton, 'help', 'Help');
@@ -60,38 +179,46 @@ helpButton.title = 'go-yaml Broswer CLI Guide';
 helpButton.setAttribute('aria-haspopup', 'dialog');
 helpButton.setAttribute('aria-controls', 'help-dialog');
 helpButton.onclick = () => $('help-dialog').showModal();
-$('help-actions').append(helpButton);
+$('actions').append(helpButton);
 $('help-close').onclick = () => $('help-dialog').close();
+$('help-dialog').addEventListener('click', event => {
+  const rect = $('help-dialog').getBoundingClientRect();
+  if (event.target === $('help-dialog') &&
+      (event.clientX < rect.left || event.clientX > rect.right ||
+       event.clientY < rect.top || event.clientY > rect.bottom)) {
+    $('help-dialog').close();
+  }
+});
 $('help-dialog').addEventListener('close', () => {
   if (running) refocus(); else helpButton.focus();
 });
 
 const actions = [
-  ['Clear input', 'l', 'clear'], ['Next layout', 'n', 'layout'],
   ['Option settings', 'o', 'options'],
-  ['Show CLI command', 's', 'command'], ['Insert tab', 't', 'tab'],
-  ['Open pane in editor', 'v', 'edit'], ['Maximize pane', 'x', 'maximize'],
+  ['Next layout', 'n', 'layout'],
+  ['Open pane in editor', 'v', 'edit'],
+  ['Maximize pane', 'x', 'maximize'],
+  ['Show CLI command', 's', 'command'],
+  ['Insert tab', 't', 'tab'],
 ];
 for (const [label, key, icon] of actions) {
   const button = document.createElement('button');
-  iconButton(button, icon, label, key === 'l' || key === 'v' ? '' : key === 'n' ? 'Ctrl-L' : `Ctrl-${key.toUpperCase()}`);
+  iconButton(button, icon, label, key === 'n' || key === 'v' ? '' : `Ctrl-${key.toUpperCase()}`);
+  if (key === 't') {
+    button.id = 'insert-tab';
+    button.hidden = true;
+  }
   button.onclick = () => {control(key); refocus();};
   $('actions').append(button);
 }
-iconButton($('session-menu-button'), 'menu', 'Session menu');
-$('session-menu').addEventListener('beforetoggle', event => {
-  if (event.newState !== 'open') return;
-  const bounds = $('session-menu-button').getBoundingClientRect();
-  $('session-menu').style.left = `${bounds.left}px`;
-  $('session-menu').style.top = `${bounds.bottom + 4}px`;
+const tabMatcher = new MatchDecorator({
+  regexp: /\t/g,
+  decoration: Decoration.mark({class: 'cm-hardTab'}),
 });
-for (const name of ['import', 'export']) {
-  $(name).onclick = () => {
-    $('session-menu').hidePopover();
-    action(name);
-    refocus();
-  };
-}
+const tabArrows = ViewPlugin.fromClass(class {
+  constructor(view) {this.decorations = tabMatcher.createDeco(view);}
+  update(update) {this.decorations = tabMatcher.updateDeco(update, this.decorations);}
+}, {decorations: plugin => plugin.decorations});
 
 const editorModeKey = sessionKey + ':editor-mode';
 let editorMode = 'normal';
@@ -111,9 +238,10 @@ $('editor-mode').onchange = () => {
 };
 function edit(kind, text, readonly, validate) {
   return new Promise(resolve => {
-    $('editor-title').textContent = kind === 'preview' ? 'Pane preview' : kind === 'settings' ? 'Session settings' : kind;
+    $('editor-title').textContent = kind === 'preview' ? 'Pane preview' : kind === 'settings' ? 'Session settings' : kind === 'input' ? 'Input' : kind;
     $('editor-error').textContent = '';
     $('apply').hidden = readonly;
+    $('editor-tab').hidden = readonly;
     const original = text;
     const finish = apply => {
       const value = editor.state.doc.toString();
@@ -128,8 +256,21 @@ function edit(kind, text, readonly, validate) {
       return finish(apply);
     };
     editor = new EditorView({parent: $('editor'), state: EditorState.create({doc: text,
-      extensions: [lineNumbers(), editorModeConfig.of(editorMode === 'vim' ? vim() : []), history(), keymap.of([...defaultKeymap, ...historyKeymap]), yaml(),
-        EditorState.readOnly.of(readonly), EditorView.theme({}, {dark: true})]})});
+      extensions: [lineNumbers(), tabArrows, EditorState.tabSize.of(2),
+        readonly ? [] : Prec.highest(keymap.of([{key: 'Tab', run: view => editorMode === 'vim' && !getCM(view)?.state.vim?.insertMode ? true : insertTab(view), preventDefault: true}])), editorModeConfig.of(editorMode === 'vim' ? vim() : []), history(), keymap.of([...defaultKeymap, ...historyKeymap]), yaml(),
+        EditorState.readOnly.of(readonly), editorThemeConfig.of(EditorView.theme({}, {dark: theme === 'dark'}))]})});
+    editor.dom.addEventListener('keydown', event => {
+      if (event.key === 'Tab' && editorMode === 'vim' && !getCM(editor)?.state.vim?.insertMode) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }, true);
+    $('editor-tab').onclick = () => {
+      if (!readonly && (editorMode !== 'vim' || getCM(editor)?.state.vim?.insertMode)) {
+        insertTab(editor);
+      }
+      editor.focus();
+    };
     $('apply').onclick = () => finish(true);
     $('cancel').onclick = () => finish(false);
     $('editor-dialog').oncancel = event => {event.preventDefault();};
@@ -144,7 +285,7 @@ Vim.defineEx('xit', 'x', () => finishEdit?.(true));
 function file(options, kind) {
   return new Promise(resolve => {
     const writing = kind === 'write to file';
-    $('file-title').textContent = kind === 'session' ? 'Import session' : `${options ? 'Option' : 'Plugin'} settings`;
+    $('file-title').textContent = `${options ? 'Option' : 'Plugin'} settings`;
     $('file-hint').textContent = writing ? 'Select an existing file to merge, or export a new file.' : 'Select a YAML file to import.';
     $('file-new').hidden = !writing; $('file-input').value = ''; $('file-error').textContent = '';
     const finish = result => {$('file-dialog').close(); resolve(result); refocus();};
@@ -196,6 +337,14 @@ window.addEventListener('hashchange', () => {
   if (running && location.hash.startsWith('#session=')) action('paste', location.href);
 });
 window.yamlBrowser = {
+  inputArea: (x, y, width, height, focused) => {
+    $('insert-tab').hidden = !focused;
+    inputArea = {x, y, width, height};
+    if (touchDevice() && !width) {
+      terminalInput.readOnly = true;
+      terminal.blur();
+    }
+  },
   shareLoaded: link => {
     if (location.href === link && location.hash.startsWith('#session=')) {
       const clean = new URL(location.href);

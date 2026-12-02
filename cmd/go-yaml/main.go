@@ -113,13 +113,10 @@ func buildOptions(configFile string, flags []string, plugins ...string) ([]yaml.
 
 // main reads YAML from stdin, parses it, and outputs the node structure
 func main() {
-	share := flag.String("share", "", "Create share URL from session file or -")
-	unshare := flag.String("unshare", "", "Decode share URL or - to session YAML")
-	shareBase := flag.String("share-base-url", "", "Override share site address")
+	share := flag.String("share", "", "Print a share URL (web TUI) from session or YAML file")
+	web := flag.String("web", "", "Open a share URL (web TUI) in a browser")
 	showVersion := flag.Bool("version", false, "Show CLI and library versions")
 	useTUI := flag.Bool("tui", false, "Open interactive workbench")
-
-	sessionFile := flag.String("session", "", "Open and save a named TUI session")
 
 	// Register plugins compiled into this CLI
 	if err := registerCompiledPlugins(); err != nil {
@@ -218,68 +215,65 @@ func main() {
 		printAvailablePlugins()
 		return
 	}
-	flag.CommandLine.Parse(optionalSessionArgs(os.Args[1:], flag.CommandLine))
-	if *shareBase != "" {
-		tui.ShareBaseURL = *shareBase
-	}
-	if *share != "" || *unshare != "" {
+	flag.CommandLine.Parse(optionalWebArgs(os.Args[1:], flag.CommandLine))
+	webSet, shareSet := false, false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "share" {
+			shareSet = true
+		}
+		if f.Name == "web" {
+			webSet = true
+		}
+	})
+	if shareSet || webSet {
+		if shareSet && *share == "" {
+			log.Fatal("--share requires a file")
+		}
 		flag.Visit(func(f *flag.Flag) {
-			if f.Name != "share" && f.Name != "unshare" && f.Name != "share-base-url" {
-				log.Fatal("conversion flags cannot be combined with other options")
+			if f.Name != "share" && f.Name != "web" {
+				log.Fatal("sharing flags cannot be combined with other options")
 			}
 		})
-		if (*share != "" && *unshare != "") || flag.NArg() != 0 {
-			log.Fatal("conflicting conversion arguments")
+		if (*share != "" && webSet) || flag.NArg() != 0 {
+			log.Fatal("conflicting sharing arguments")
+		}
+		file := *share
+		if webSet {
+			file = *web
 		}
 		var data []byte
 		var err error
-		if *share != "" {
-			if *share == "-" {
-				data, err = io.ReadAll(io.LimitReader(os.Stdin, (8<<20)+1))
-			} else {
-				data, err = os.ReadFile(*share)
-			}
-			if err != nil {
+		if file == "-" {
+			data, err = io.ReadAll(io.LimitReader(os.Stdin, (8<<20)+1))
+		} else if file != "" {
+			data, err = os.ReadFile(file)
+		}
+		if err != nil {
+			log.Fatal(err)
+		}
+		link, err := tui.ShareInput(data, webSet && file == "")
+		if err != nil {
+			log.Fatal(err)
+		}
+		if webSet {
+			if err := tui.OpenSessionBrowser(link); err != nil {
 				log.Fatal(err)
 			}
-			link, e := tui.ShareSession(data, tui.ShareBaseURL)
-			if e != nil {
-				log.Fatal(e)
-			}
-			fmt.Println(link)
 		} else {
-			link := *unshare
-			if link == "-" {
-				data, err = io.ReadAll(io.LimitReader(os.Stdin, 2<<20))
-				if err != nil {
-					log.Fatal(err)
-				}
-				link = string(data)
-			}
-			data, err = tui.UnshareSession(link)
-			if err != nil {
-				log.Fatal(err)
-			}
-			fmt.Print(string(data))
+			fmt.Println(link)
 		}
 		return
 	}
-	sessionSet := false
-	flag.Visit(func(f *flag.Flag) {
-		if f.Name == "session" {
-			sessionSet = true
-		}
-	})
 	if *showVersion {
 		fmt.Println(versionText())
 		return
 	}
 
-	if *showHelp && (*useTUI || sessionSet) {
+	if *showHelp && *useTUI {
 		printHelp()
 		return
 	}
-	if *useTUI || sessionSet || len(os.Args) == 1 {
+	if *useTUI || len(os.Args) == 1 {
 		if len(outputFormats) > 6 {
 			log.Fatal("TUI accepts at most six output format flags")
 		}
@@ -288,7 +282,7 @@ func main() {
 			if _, ok := tuiOutputFormats[f.Name]; ok {
 				return
 			}
-			if f.Name == "share-base-url" || f.Name == "session" || f.Name == "tui" || f.Name == "help" || f.Name == "h" {
+			if f.Name == "tui" || f.Name == "help" || f.Name == "h" {
 				return
 			}
 			if f.Name == "plugin" {
@@ -313,7 +307,7 @@ func main() {
 		}
 		_, version := currentVersions()
 		if err := tui.Start(args, tui.StartOptions{
-			Session: *sessionFile, DefaultInput: sessionSet && *sessionFile == "", Version: version, UseHomeTemplate: *useTUI, OutputFormats: outputFormats,
+			Version: version, UseHomeTemplate: *useTUI, OutputFormats: outputFormats,
 		}); err != nil {
 			log.Fatal(err)
 		}
@@ -484,7 +478,6 @@ Formatting Options:
                    Presets: v2, v3, v4 (default: v4)
 
 API Selection Options:
-  --plugin SPEC    Select plugins with API[=NAME][@VERSION] or a YAML mapping
   --type TYPE      Load into a Go type (primitives, slices, arrays, maps, pointers)
   --unmarshal      Use Unmarshal API for input (classic, v3 defaults)
   --decode         Use Decode API for input (classic)
@@ -493,15 +486,16 @@ API Selection Options:
 
 Configuration:
   -C, --config     Load options from YAML config file
+  --plugin SPEC    Select plugins with API[=NAME][@VERSION] or a YAML mapping
+
+TUI Options:
+  --tui           Open interactive workbench (also the default with no args)
+  --tui -Y -J     Open TUI with up to six ordered output format flags
+  --share FILE    Print a share URL (web TUI) from session or YAML file
+  --web [FILE]    Open a share URL (web TUI) in a browser
 
 Other Options:
   --version       Show CLI and library versions
-  --tui           Open interactive workbench (also the default with no args)
-  --share FILE    Print a share URL from session YAML (- for stdin)
-  --unshare URL   Print session YAML from a share URL (- for stdin)
-  --share-base-url URL  Override the browser address for sharing
-  --session [FILE] Open a named session; omit FILE for default input
-  --tui -Y -J     Open TUI with up to six ordered output format flags
   -h, --help       Show this help information
 
 `, versionText())

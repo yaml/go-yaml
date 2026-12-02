@@ -284,8 +284,8 @@ func TestTUIReadableCommand(t *testing.T) {
 		want   string
 	}{
 		{"/work/go-yaml", []string{"-E"}, "./go-yaml -E .go-yaml/input.yaml"},
-		{"/bin/go-yaml", []string{"-y", "-o", "indent=4"}, "../bin/go-yaml -y -o indent=4 .go-yaml/input.yaml"},
-		{"/work/my tools/go-yaml", []string{"-y", "--type", "map[string]any"}, "'./my tools/go-yaml' -y --type 'map[string]any' .go-yaml/input.yaml"},
+		{"/bin/go-yaml", []string{"-y", "-o", "indent=4"}, "../bin/go-yaml -o indent=4 -y .go-yaml/input.yaml"},
+		{"/work/my tools/go-yaml", []string{"-y", "--type", "map[string]any"}, "'./my tools/go-yaml' --type 'map[string]any' -y .go-yaml/input.yaml"},
 	} {
 		got, err := tuiCLICommand(tc.binary, "/work", tc.args)
 		if err != nil || got != tc.want {

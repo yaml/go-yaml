@@ -43,14 +43,31 @@ func (w *workbench) phoneLayout() bool {
 	return w.host != nil && w.width <= 60 && w.height*2 > w.width
 }
 
+func (w *workbench) sideOverlay() bool {
+	return w.settings.Layover || w.phoneLayout()
+}
+
 func (w *workbench) geometry() {
 	r := tuiRect{0, 1, maxTUI(1, w.width), maxTUI(1, w.height-3)}
 	w.sideRect = tuiRect{}
+	if w.settings.Layover && !w.phoneLayout() && w.sidebar != "" {
+		defer func() {
+			width := minTUI(76, w.width)
+			height := minTUI(34, w.height-3)
+			if w.maximized && w.focus.kind == "side" {
+				width, height = w.width, w.height-3
+			}
+			w.sideRect = tuiRect{
+				(w.width - width) / 2,
+				1 + (w.height-3-height)/2, width, height,
+			}
+		}()
+	}
 	w.inputRect = tuiRect{}
 	for i := range w.panes {
 		w.panes[i].rect = tuiRect{}
 	}
-	if w.phoneLayout() {
+	if w.phoneLayout() && (!w.maximized || w.sidebar != "") {
 		w.single = false
 		if w.sidebar != "" {
 			w.sideRect = r
@@ -67,9 +84,7 @@ func (w *workbench) geometry() {
 	}
 	if w.maximized {
 		w.single = true
-		if w.focus.kind == "side" && w.sidebar != "" {
-			w.sideRect = r
-		} else if w.focus.kind == "output" || w.focus.kind == "format" || w.focus.kind == "pane-config" || w.workspaceFocus == "output" {
+		if w.focus.kind == "output" || w.focus.kind == "format" || w.focus.kind == "pane-config" || w.workspaceFocus == "output" {
 			w.panes[w.active].rect = r
 		} else {
 			w.inputRect = r
@@ -79,7 +94,7 @@ func (w *workbench) geometry() {
 	}
 	layout := w.settings.Layout
 	w.single = false
-	if w.sidebar != "" {
+	if !w.settings.Layover && w.sidebar != "" {
 		split := w.settings.Split
 		if split == 0 {
 			split = 0.7
@@ -100,6 +115,7 @@ func (w *workbench) geometry() {
 		r.x += width
 		r.w -= width
 	}
+
 	if !w.single {
 		switch layout {
 		case "columns":
@@ -209,7 +225,11 @@ func (w *workbench) sideRows() []string {
 		if w.settings.Mouse {
 			mouse = "[+]"
 		}
-		rows := []string{live + " Live run", mouse + " Mouse support", fmt.Sprintf("[Output panes: %d ▾]", w.settings.Count), "[Layout: " + tuiLayouts[layout] + " ▾]", "[Full Reset]"}
+		layover := "[-]"
+		if w.settings.Layover {
+			layover = "[+]"
+		}
+		rows := []string{live + " Live run", mouse + " Mouse support", fmt.Sprintf("[Output panes: %d ▾]", w.settings.Count), "[Layout: " + tuiLayouts[layout] + " ▾]", layover + " Modal layover", "[Full Reset]"}
 		if w.host != nil {
 			rows = rows[2:]
 		}
@@ -220,7 +240,14 @@ func (w *workbench) sideRows() []string {
 			}
 			rows[i] = prefix + workButton(rows[i], w.focus.kind == "side" && i == w.globalRow)
 		}
-		return append(rows, "", w.optionsEditorHint(), "Esc: Close options pane")
+		var spaced []string
+		for i, row := range rows {
+			if i > 0 {
+				spaced = append(spaced, "")
+			}
+			spaced = append(spaced, row)
+		}
+		return append(spaced, "", w.optionsEditorHint(), "Esc: Close options pane")
 	}
 	e := w.panes[w.active].editor
 	rows := strings.Split(e.controlView(), "\n")[:len(tuiBooleans)+4]
@@ -249,7 +276,7 @@ func (w *workbench) menuRect() tuiRect {
 	width := minTUI(40, w.width)
 	height := minTUI(len(w.choices())+2, maxTUI(1, w.height-3))
 	x := w.sideRect.x + 3
-	row := w.globalRow
+	row := w.globalRow * 2
 	if w.sidebar == "output" {
 		row = w.outputControlRow(w.panes[w.active].editor.controls.selected)
 	}
@@ -277,6 +304,18 @@ func (w *workbench) menuRect() tuiRect {
 
 func (w *workbench) View() string {
 	w.geometry()
+	if w.host != nil && w.host.InputArea != nil {
+		r := w.inputRect
+		if w.sidebar != "" || w.menu != "" || w.modal != "" {
+			r = tuiRect{}
+		}
+		if w.pluginUI.prompt {
+			r = tuiRect{0, 0, w.width, w.height}
+		}
+		w.host.InputArea(r.x+1, r.y+2, maxTUI(0, r.w-2),
+			maxTUI(0, r.h-3), w.focus.kind == "input" &&
+				w.sidebar == "" && w.modal == "" && w.menu == "")
+	}
 	if w.invalid != "" {
 		w.base.width = w.width
 		w.base.configEditError = w.invalid
@@ -343,6 +382,9 @@ func (w *workbench) View() string {
 		}
 	}
 	put(0, 0, lipgloss.NewStyle().Foreground(lipgloss.Color("45")).Bold(true).Render("go-yaml  ")+workButton("[Options]", w.focus.kind == "config")+"  "+workButton("[Help]", w.focus.kind == "help")+"  "+workButton("[Share]", w.focus.kind == "share"))
+	if w.host == nil {
+		put(37, 0, workButton("[Web]", w.focus.kind == "web"))
+	}
 	inputView := w.base.input.View()
 	inputOffset, inputLines := w.base.input.ScrollPosition()
 	frame(w.inputRect, "INPUT  "+workButton("[Clear]", false), paneScrollbar(inputView, w.inputRect.w-2, w.inputRect.h-3, inputOffset, inputLines), w.focus.kind == "input")
@@ -363,7 +405,7 @@ func (w *workbench) View() string {
 			rows = strings.Split(ansi.Wrap(strings.Join(rows, "\n"), maxTUI(1, w.sideRect.w-3), ""), "\n")
 		}
 		height := maxTUI(1, w.sideRect.h-3)
-		selected := w.globalRow
+		selected := w.globalRow * 2
 		if w.sidebar == "output" {
 			selected = w.outputControlRow(w.panes[w.active].editor.controls.selected)
 		}
@@ -383,7 +425,7 @@ func (w *workbench) View() string {
 		if w.sidebar == "help" {
 			title = "HELP"
 		}
-		if w.phoneLayout() {
+		if w.sidebar != "" {
 			title = ansi.Truncate(title, maxTUI(0, w.sideRect.w-10), "")
 			title += strings.Repeat(" ", maxTUI(0, w.sideRect.w-9-ansi.StringWidth(title))) + workButton("[Close]", false)
 		}
@@ -401,7 +443,9 @@ func (w *workbench) View() string {
 	if w.settings.Mouse {
 		navigation = "Use Mouse or Tab key to navigate. Ctrl-H for Help."
 	}
-	put(0, w.height-1, gray.Render(navigation))
+	if !w.phoneLayout() {
+		put(0, w.height-1, gray.Render(navigation))
+	}
 	if w.menu != "" {
 		r := w.menuRect()
 		choices := w.choices()
@@ -462,6 +506,25 @@ func (w *workbench) mouse(v tea.MouseMsg) tea.Cmd {
 		}
 		return nil
 	}
+	if w.sideOverlay() && w.sidebar != "" {
+		if !w.sideRect.contains(v.X, v.Y) {
+			if !wheel && v.Button == tea.MouseButtonLeft {
+				w.sidebar = ""
+				w.setFocus(workFocus{"output", w.active})
+				w.geometry()
+			}
+			return nil
+		}
+		if wheel {
+			delta := 3
+			if v.Button == tea.MouseButtonWheelUp {
+				delta = -3
+			}
+			w.scroll += delta
+			w.sideScrollManual = true
+			return nil
+		}
+	}
 	if wheel {
 		delta := 3
 		if v.Button == tea.MouseButtonWheelUp {
@@ -489,6 +552,12 @@ func (w *workbench) mouse(v tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 	if v.Y == 0 {
+		if w.host == nil && v.X >= 0 && v.X < 7 {
+			return w.openRepository()
+		}
+		if w.host == nil && v.X >= 37 && v.X < 42 {
+			return w.openWeb()
+		}
 		if v.X >= 28 && v.X < 35 {
 			return w.share()
 		}
@@ -500,7 +569,7 @@ func (w *workbench) mouse(v tea.MouseMsg) tea.Cmd {
 		}
 		return nil
 	}
-	if w.phoneLayout() && w.sidebar != "" && v.Y == w.sideRect.y+1 && v.X >= w.sideRect.x+w.sideRect.w-8 && v.X < w.sideRect.x+w.sideRect.w-1 {
+	if w.sidebar != "" && v.Y == w.sideRect.y+1 && v.X >= w.sideRect.x+w.sideRect.w-8 && v.X < w.sideRect.x+w.sideRect.w-1 {
 		w.sidebar = ""
 		w.setFocus(workFocus{"output", w.active})
 		w.geometry()
@@ -510,8 +579,8 @@ func (w *workbench) mouse(v tea.MouseMsg) tea.Cmd {
 		w.setFocus(workFocus{kind: "side"})
 		w.sideScrollManual = false
 		row := v.Y - w.sideRect.y - 2 + w.scroll
-		if w.sidebar == "global" && row >= 0 && row < w.globalRowCount() {
-			w.globalRow = row
+		if w.sidebar == "global" && row >= 0 && row%2 == 0 && row/2 < w.globalRowCount() {
+			w.globalRow = row / 2
 			return w.activateSide()
 		}
 		if w.sidebar == "output" {

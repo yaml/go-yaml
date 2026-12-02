@@ -39,14 +39,23 @@ any shortcut your browser intercepts.
 Ctrl-P followed by 0 through 6 focuses the input or matching output pane.
 The Help icon opens a browser guide covering panes, options, plugins, editing,
 sessions, clipboard access, and shortcuts.
-Ctrl-H still opens the compact help pane inside the terminal.
+Ctrl-H opens the compact help overlay inside the terminal.
+Help and Options appear over the workspace without rearranging its panes.
+Use Close, Escape, or tap outside the overlay to dismiss it.
+Turn off **Modal layover** in main Options to use side panes instead.
+The session saves this as `layover-options`.
+Phone layouts keep Help and Options full-screen.
+On touch devices, only tapping the input content or an editable field opens the
+keyboard; navigation controls do not.
 Ctrl-G still gives the focused output to INPUT; it has no toolbar button.
 Use browser copy and paste commands for clipboard access.
-Import and Export session are in the hamburger menu.
 
 The editor uses CodeMirror with Normal and Vim modes.
 Select the mode at the top of the editor.
 Normal is the default; the browser remembers your selection.
+Tab inserts a literal tab, displayed as ⟶ with two-column tab stops.
+In Vim mode, Tab inserts only in insert mode; otherwise it does nothing.
+The arrow is visual only; saved and copied text retains the tab character.
 Input and session settings can be edited; output and Help open as read-only
 previews.
 Save applies changes and closes the editor.
@@ -56,8 +65,8 @@ Cancel or `:q!` discards edits; `:q` closes an unchanged editor.
 Escape changes Vim modes and does not dismiss the editor.
 
 Sessions autosave in browser storage, separately for each site path.
-Import session and Export session exchange the same YAML used by the native TUI.
-Clearing browser data removes saved sessions; export a file for a durable copy.
+Share links exchange sessions with the native TUI.
+Clearing browser data removes saved sessions; copy settings YAML for a backup.
 Storage failures are shown in the page status and do not prevent processing.
 Close the browser tab when finished; there is no Save and Quit action.
 
@@ -112,13 +121,13 @@ The test suite also requires an environment that permits browser processes.
 macOS browser dependencies are supplied by Playwright and the operating system.
 
 Browser tests cover native/Wasm output parity, cancellation, editing, session
-persistence, import/export, shortcut routing, clipboard fallbacks, and storage
+persistence, settings editing, shortcut routing, clipboard fallbacks, and storage
 failures.
 Native tests continue covering the shared controls and processing behavior.
 
-In the browser, Ctrl-L cycles layouts.
+Ctrl-L clears and focuses INPUT.
+Use the Next Layout button to cycle layouts.
 Ctrl-N is left to the browser for opening a new window.
-Use the Clear input button to clear input.
 Ctrl-C retains browser copy behavior and does not quit the CLI.
 
 Live Run and Mouse Support are always enabled in the browser, including for
@@ -148,17 +157,17 @@ Anyone with the link can read the input and configuration.
 Cached outputs and resolved environment values are excluded.
 External files are not embedded.
 Links above 8 KiB show a notice because some sharing channels truncate them.
-The limits are 1 MiB compressed and 8 MiB decoded; use file export for larger
+The limits are 1 MiB compressed and 8 MiB decoded; copy settings YAML for larger
 sessions.
 
 ```bash
 go-yaml --share session.yaml
 go-yaml --share - < session.yaml
-go-yaml --unshare 'https://yaml.github.io/go-yaml/#session=v1.…' > session.yaml
+go-yaml --web session.yaml
 ```
 
-`--unshare -` reads a URL from stdin.
-`--share-base-url URL` overrides the address for terminal sharing.
+`--share -` and `--web -` read session YAML or input from stdin.
+Bare `--web` opens fresh defaults and example input.
 Builds derive the default from the GitHub origin remote, including forks.
 Use `make cli SHARE_BASE_URL=https://example.com/demo/` for a custom address.
 Without a recognizable remote the default is `https://yaml.github.io/go-yaml/`.
@@ -185,3 +194,7 @@ visible indefinitely.
 The terminal header title links to the GitHub repository in a new tab.
 Browser builds derive this link from the origin remote, so fork builds link
 to their fork; builds without a GitHub origin link to yaml/go-yaml.
+
+On touch screens, swipe vertically inside a TUI pane to scroll it.
+The gesture stays with the pane where it started; taps and pinch zoom remain
+available. The editor and browser guide use their normal touch scrolling.

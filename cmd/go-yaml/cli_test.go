@@ -395,16 +395,12 @@ func TestTUIFlagParsing(t *testing.T) {
 	}
 }
 
-func TestNamedSessionFlag(t *testing.T) {
-	out, err := exec.Command(testBinary, "--session=custom.yaml", "--help").CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "--session [FILE]") {
-		t.Fatalf("session help: %v %s", err, out)
-	}
-	cmd := exec.Command(testBinary, "--session=missing.yaml")
-	cmd.Dir = t.TempDir()
-	out, err = cmd.CombinedOutput()
-	if err == nil || !strings.Contains(string(out), "missing.yaml") || strings.Contains(string(out), "controlling terminal") {
-		t.Fatalf("missing session: %v %s", err, out)
+func TestRemovedSharingFlags(t *testing.T) {
+	for _, arg := range []string{"--session=x", "--unshare=x", "--share-base-url=x"} {
+		out, err := exec.Command(testBinary, arg).CombinedOutput()
+		if err == nil || !strings.Contains(string(out), "flag provided but not defined") {
+			t.Fatalf("%s: %s %v", arg, out, err)
+		}
 	}
 }
 
@@ -446,7 +442,7 @@ func TestTUIOutputFlags(t *testing.T) {
 		{"--tui", "-Y", "-e", "-j"},
 		{"--tui", "-y", "-y", "-y", "-y", "-y", "-y"},
 	} {
-		args = append(args, "--session=missing.yaml")
+		args = append(args, "missing.yaml")
 		cmd := exec.Command(testBinary, args...)
 		cmd.Dir = t.TempDir()
 		out, err := cmd.CombinedOutput()

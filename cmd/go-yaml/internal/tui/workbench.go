@@ -88,6 +88,8 @@ type (
 )
 
 func newWorkbench(base *tuiModel, options ...StartOptions) *workbench {
+	base.input.FocusedStyle.CursorLine = base.input.FocusedStyle.CursorLine.UnsetBackground()
+	base.input.BlurredStyle.CursorLine = base.input.BlurredStyle.CursorLine.UnsetBackground()
 	opt := StartOptions{}
 	if len(options) > 0 {
 		opt = options[0]
@@ -312,7 +314,18 @@ func (w *workbench) setFocus(f workFocus) {
 }
 
 func (w *workbench) targets() []workFocus {
-	if w.phoneLayout() && w.sidebar != "" {
+	return w.withWebTarget(w.paneTargets())
+}
+
+func (w *workbench) withWebTarget(targets []workFocus) []workFocus {
+	if w.host == nil {
+		return append(targets, workFocus{kind: "web"})
+	}
+	return targets
+}
+
+func (w *workbench) paneTargets() []workFocus {
+	if w.sideOverlay() && w.sidebar != "" {
 		return []workFocus{{kind: "side"}, {kind: "config"}, {kind: "help"}, {kind: "share"}}
 	}
 	var targets []workFocus
@@ -538,6 +551,12 @@ func (w *workbench) activateSide() tea.Cmd {
 			w.menu = "layout"
 			w.choice, _ = tuiChoice(w.settings.Layout, tuiLayoutNames())
 		case 4:
+			w.settings.Layover = !w.settings.Layover
+			w.geometry()
+			if err := w.save(); err != nil {
+				w.status = err.Error()
+			}
+		case 5:
 			w.stop()
 			version := w.settings.GoYAML
 			w.settings = defaultWorkspace()
@@ -639,6 +658,13 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 	case shareStatusExpired:
 		if v.generation == w.copyGeneration && w.status == v.status {
 			w.status = "Ready"
+		}
+		return w, nil
+	case webOpenResult:
+		if v.err != nil {
+			w.status = "Could not open browser: " + v.err.Error() + ". Use Share to copy the URL."
+		} else {
+			w.status = "Browser open request sent"
 		}
 		return w, nil
 	case shareCopyResult:
@@ -1080,6 +1106,8 @@ func (w *workbench) Update(msg tea.Msg) (model tea.Model, command tea.Cmd) {
 			case "config":
 				w.openSide("global")
 				return w, nil
+			case "web":
+				return w, w.openWeb()
 			case "share":
 				return w, w.share()
 			case "help":
@@ -1241,7 +1269,7 @@ func (w *workbench) editInput() tea.Cmd {
 
 func (w *workbench) globalRowCount() int {
 	if w.host != nil {
-		return 3
+		return 4
 	}
-	return 5
+	return 6
 }

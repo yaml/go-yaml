@@ -36,7 +36,6 @@ func TestVersionFlag(t *testing.T) {
 	for _, args := range [][]string{
 		{"--version"},
 		{"--tui", "--version"},
-		{"--session=missing.yaml", "--version"},
 	} {
 		cmd := exec.Command(testBinary, args...)
 		pipe, err := cmd.StdinPipe()
