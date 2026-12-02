@@ -266,14 +266,19 @@ Use `--type TYPE` with `-y`, `-j`, or `-J` to load directly into a Go type:
 ```bash
 printf '%s\n' '[before, null, after]' | go-yaml --type '[]string' -j
 go-yaml --type 'map[string][]bool' -y input.yaml
+printf 'full-name: Ada\n' |
+  go-yaml --type='struct { Name string `yaml:"full-name"` }' -y
 ```
 
 Supported types are string, bool, all signed and unsigned integer types
 (including uintptr, byte, and rune), float32, float64, and any.
-Compose these with slices, pointers, maps, and fixed-size arrays.
+Compose these with slices, pointers, maps, fixed-size arrays, and anonymous
+structs.
 Array lengths must be nonnegative integer literals.
 Map keys must be comparable.
-Structs, custom named types, and custom methods are not supported.
+Structs support named, exported fields and Go field tags, including YAML
+options such as `omitempty`, `flow`, and `inline`.
+Embedded fields, custom named types, and custom methods are not supported.
 
 The destination is allocated anew for each document and passed directly to
 Loader.Load, Decoder.Decode (`--decode`), or Unmarshal (`--unmarshal`).

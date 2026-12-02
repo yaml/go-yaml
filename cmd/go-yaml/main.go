@@ -853,7 +853,7 @@ Formatting Options:
 
 API Selection Options:
   --plugin SPEC    Select plugins with API[=NAME][@VERSION] syntax
-  --type TYPE      Load into a Go type (primitives, slices, arrays, maps, pointers)
+  --type TYPE      Load into a Go type, including anonymous structs with tags
   --unmarshal      Use Unmarshal API for input (classic, v3 defaults)
   --decode         Use Decode API for input (classic)
   --marshal        Use Marshal API for output (classic)

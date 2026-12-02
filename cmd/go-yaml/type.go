@@ -14,6 +14,7 @@ import (
 	"go/token"
 	"reflect"
 	"strconv"
+	"strings"
 	"unicode/utf16"
 
 	"go.yaml.in/yaml/v4"
@@ -109,8 +110,73 @@ func resolveTypeNode(node ast.Expr) (reflect.Type, error) {
 			return nil, err
 		}
 		return reflect.MapOf(key, value), nil
+	case *ast.StructType:
+		return resolveStructType(n)
 	}
-	return nil, errors.New("unsupported --type expression; use primitives, any, slices, arrays, maps, or pointers")
+	return nil, errors.New("unsupported --type expression; " +
+		"use primitives, any, slices, arrays, maps, pointers, or structs")
+}
+
+func resolveStructType(node *ast.StructType) (reflect.Type, error) {
+	fields := make([]reflect.StructField, 0, len(node.Fields.List))
+	names := make(map[string]bool)
+	for _, field := range node.Fields.List {
+		if len(field.Names) == 0 {
+			return nil, errors.New("--type does not support embedded struct fields")
+		}
+		firstName := field.Names[0].Name
+		typ, err := resolveTypeNode(field.Type)
+		if err != nil {
+			return nil, fmt.Errorf("struct field %s: %w", firstName, err)
+		}
+		var tag string
+		if field.Tag != nil {
+			tag, err = strconv.Unquote(field.Tag.Value)
+			if err != nil || !validStructTag(tag) {
+				return nil, fmt.Errorf("invalid struct tag for field %s: %s",
+					firstName, field.Tag.Value)
+			}
+		}
+		for _, name := range field.Names {
+			if !name.IsExported() {
+				return nil, fmt.Errorf("struct field %q must be exported", name.Name)
+			}
+			if names[name.Name] {
+				return nil, fmt.Errorf("duplicate struct field %q", name.Name)
+			}
+			names[name.Name] = true
+			fields = append(fields, reflect.StructField{
+				Name: name.Name,
+				Type: typ,
+				Tag:  reflect.StructTag(tag),
+			})
+		}
+	}
+	return reflect.StructOf(fields), nil
+}
+
+// validStructTag checks the space-separated key:"value" pairs expected by
+// [reflect.StructTag]. The YAML library interprets the contents of YAML tags.
+func validStructTag(tag string) bool {
+	tag = strings.TrimLeft(tag, " ")
+	for tag != "" {
+		key, value, found := strings.Cut(tag, ":")
+		if !found || key == "" || strings.IndexFunc(key, func(r rune) bool {
+			return r <= ' ' || r == '"' || r == 0x7f
+		}) >= 0 || !strings.HasPrefix(value, `"`) {
+			return false
+		}
+		quoted, err := strconv.QuotedPrefix(value)
+		if err != nil {
+			return false
+		}
+		tag = value[len(quoted):]
+		if tag != "" && tag[0] != ' ' {
+			return false
+		}
+		tag = strings.TrimLeft(tag, " ")
+	}
+	return true
 }
 
 // splitTypedDocuments uses parser boundaries so quoted separators and block
