@@ -53,11 +53,13 @@ type AliasDataSources struct {
 }
 
 type anchorPolicy struct {
-	parents []*Node
-	pending map[*Node]*parentReference
-	sources AliasDataSources
-	current map[string]*Node
-	prior   map[string]*Node
+	document  *Node
+	documents []*Node
+	parents   []*Node
+	pending   map[*Node]*parentReference
+	sources   AliasDataSources
+	current   map[string]*Node
+	prior     map[string]*Node
 }
 
 // NewAliasDataPolicy constructs an independent node-based anchor policy.

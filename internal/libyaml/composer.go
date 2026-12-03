@@ -186,6 +186,9 @@ func (c *Composer) document() *Node {
 
 	n := c.node(DocumentNode, "", "")
 	c.doc = n
+	if p, ok := c.aliasData.(*anchorPolicy); ok && p.sources.Parent {
+		p.document = n
+	}
 	c.expect(DOCUMENT_START_EVENT)
 	c.parseChild(n)
 	if c.peek() == DOCUMENT_END_EVENT {
@@ -199,6 +202,10 @@ func (c *Composer) document() *Node {
 	}
 	if err := c.aliasData.EndDocument(); err != nil {
 		c.failAliasData(err, Mark{Line: n.Line, Column: n.Column})
+	}
+
+	if p, ok := c.aliasData.(*anchorPolicy); ok && p.sources.Parent && !p.sources.Disable {
+		p.documents = append(p.documents, n.Content[0])
 	}
 
 	// If stream nodes enabled, prepare to return a stream node next

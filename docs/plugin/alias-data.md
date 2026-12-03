@@ -159,7 +159,7 @@ Dots always separate segments when enabled, including when an exact dotted
 anchor name exists.
 The default `path: false` preserves literal dotted anchor names.
 Aliases without dots bypass path validation even when path mode is enabled.
-Document and stream root paths are deferred.
+Document and stream root paths require `parent: true`, described below.
 
 `path: true` enables stream retention unless `stream: false` is explicit.
 The built-in and reference parsers accept dotted aliases.
@@ -258,7 +258,9 @@ Alias-Data is an in-process policy API with no shared-library installation.
 ## Relative aliases
 
 Enable `parent: true` or `aliasdata.WithParent(true)` for relative aliases.
-This option is independent of `path` and does not enable stream retention.
+This option is independent of `path` and does not enable named-anchor
+retention across documents.
+It also enables document and stream root aliases.
 
 ```yaml
 first: *.later
@@ -387,3 +389,49 @@ With `parent: true`, `value` becomes `found`.
 An integer mapping key `123` is distinct and cannot be selected by this path.
 Quoted numeric keys fail on sequences, just as unquoted indices and offsets
 fail on mappings.
+
+### Document and stream roots
+
+With `parent: true`, `*/foo.bar` selects a path from the completed current
+root, including forward references.
+For sequence roots, `*/0.foo` selects the first entry and then key `foo`.
+Bare `*/` references the completed root, not a snapshot.
+Embedding that root inside itself is a cycle error in every `pathfail` mode.
+
+`*//` returns a sequence of previously completed document roots.
+It excludes the current and future documents and returns `[]` in the first
+document.
+`*//2.foo.bar` selects the third completed document, then follows its path.
+`*//-1.foo` selects the most recent document, then key `foo`.
+Negative indices count backward from the end of completed history.
+
+```yaml
+---
+foo: {bar: 42}
+---
+previous: *//0.foo.bar
+recent: *//-1.foo.bar
+local: */later
+later: 7
+```
+
+The second document contains `previous: 42`, `recent: 42`, and `local: 7`.
+A history sequence retains the same entries when later documents load.
+Each parsed document counts, including explicit empty documents as null.
+Each loader starts with independent history.
+History works with `stream: false`; that setting controls named anchors only.
+Enabling parent aliases retains prior document roots for the loader's lifetime.
+
+Stream selectors accept `0`, positive decimal indices without leading zeros,
+and negative indices such as `-1`.
+Reject `+1`, `-0`, leading zeros, quoted selectors, and integer overflow.
+Only the initial stream selector supports negative indexing.
+Remaining segments follow the existing mapping and sequence path rules;
+document-root sequence indices are unsigned absolute indices.
+Paths immediately follow the slash prefix: `*/foo` and `*//0.foo` are valid,
+while `*/.foo`, `*//.0`, and `*///foo` are invalid.
+
+Invalid selectors, unavailable documents, and other path lookup failures use
+`pathfail: error`, `nil`, or `string` as configured.
+Cycles and structural errors remain fatal.
+With parent mode disabled, slash-prefixed names retain ordinary alias behavior.

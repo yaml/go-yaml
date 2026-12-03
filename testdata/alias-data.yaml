@@ -973,3 +973,53 @@
     a: *.b
     b: {self: *^.a}
   error: cyclic relative alias
+
+- name: document and stream root paths
+  config: |
+    plugin: {alias-data: {parent: true, stream: false}}
+  all: true
+  yaml: |
+    ---
+    foo: {bar: 42}
+    ---
+    previous: *//0.foo.bar
+    recent: *//-1.foo.bar
+    local: */later
+    later: 7
+    history: *//
+  want:
+  - foo: {bar: 42}
+  - previous: 42
+    recent: 42
+    local: 7
+    later: 7
+    history:
+    - foo: {bar: 42}
+
+- name: root prefixes remain literal with parent disabled
+  yaml: |
+    first: &/ 42
+    second: &// 7
+    a: */
+    b: *//
+  want:
+    first: 42
+    second: 7
+    a: 42
+    b: 7
+
+- name: disabled aliases reject stream roots
+  config: |
+    plugin: {alias-data: {parent: true, disable: true}}
+  yaml: |
+    value: *//
+  error: aliases are disabled
+
+- name: root history does not retain named anchors
+  config: |
+    plugin: {alias-data: {parent: true, stream: false}}
+  all: true
+  yaml: |
+    --- &saved 42
+    --- *saved
+  error: unknown anchor

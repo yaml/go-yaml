@@ -11,6 +11,7 @@ import (
 )
 
 type parentReference struct {
+	root     bool
 	base     *Node
 	parts    []string
 	err      error
@@ -22,6 +23,9 @@ type parentReference struct {
 
 func (p *anchorPolicy) relative(n *Node) bool {
 	name := n.Value
+	if strings.HasPrefix(name, "/") {
+		return p.rootReference(n)
+	}
 	if !strings.HasPrefix(name, ".") && !strings.HasPrefix(name, "^") {
 		if !p.sources.Path || !strings.Contains(name, ".") || len(p.pending) == 0 {
 			return false
@@ -143,6 +147,9 @@ func (p *anchorPolicy) resolveParent(n *Node) (err error) {
 		return r.err
 	}
 	node := r.base
+	if r.root {
+		node = p.document.Content[0]
+	}
 	parts := r.parts
 	if r.sibling {
 		// Check bounds before addition to avoid integer overflow.
@@ -201,4 +208,60 @@ func (p *anchorPolicy) finishParents() error {
 	}
 	p.pending = nil
 	return nil
+}
+
+// Root references share deferred binding and failure handling with parents.
+func (p *anchorPolicy) rootReference(n *Node) bool {
+	if p.pending == nil {
+		p.pending = map[*Node]*parentReference{}
+	}
+	r := &parentReference{}
+	p.pending[n] = r
+	name := n.Value
+	if !strings.HasPrefix(name, "//") {
+		r.root = true
+		if suffix := name[1:]; suffix != "" {
+			r.parts = strings.Split(suffix, ".")
+			r.err = validateAliasPath(name, append([]string{"root"}, r.parts...))
+		}
+		return true
+	}
+	// Copy the slice so later documents cannot extend this history view.
+	history := &Node{
+		Kind: SequenceNode, Tag: seqTag,
+		Content: append([]*Node(nil), p.documents...),
+	}
+	r.base = history
+	suffix := name[2:]
+	if suffix == "" {
+		return true
+	}
+	parts := strings.Split(suffix, ".")
+	selector := parts[0]
+	digits := selector
+	negative := strings.HasPrefix(selector, "-")
+	if negative {
+		digits = selector[1:]
+	}
+	if !aliasPathDigits.MatchString(digits) ||
+		(len(digits) > 1 && digits[0] == '0') || (negative && digits == "0") {
+		r.err = aliasPathError(name, selector, "invalid document index")
+		return true
+	}
+	index, err := strconv.Atoi(selector)
+	if err != nil {
+		r.err = aliasPathError(name, selector, "document index out of range")
+		return true
+	}
+	if negative {
+		index += len(p.documents)
+	}
+	if index < 0 || index >= len(p.documents) {
+		r.err = aliasPathError(name, selector, "document index out of range")
+		return true
+	}
+	r.base = p.documents[index]
+	r.parts = parts[1:]
+	r.err = validateAliasPath(name, append([]string{"root"}, r.parts...))
+	return true
 }
