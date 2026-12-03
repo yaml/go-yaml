@@ -7,10 +7,17 @@ package libyaml
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"reflect"
 	"testing"
 )
+
+type failingFlowMarshaler struct{}
+
+func (failingFlowMarshaler) MarshalYAML() (any, error) {
+	return nil, errors.New("marshal failed")
+}
 
 // checkNode recursively validates a node against expected structure
 func checkNode(t *testing.T, node *Node, wantMap map[string]any, path string) {
@@ -148,6 +155,30 @@ func TestRepresenterFlowDoesNotLeakFromScalarField(t *testing.T) {
 			t.Fatalf("Close failed: %v", err)
 		}
 		want := "x: 1\n---\n- 1\n- 2\n"
+		if buf.String() != want {
+			t.Fatalf("got:\n%s\nwant:\n%s", buf.String(), want)
+		}
+	})
+
+	t.Run("subsequent document in Dumper after marshaler error", func(t *testing.T) {
+		type flowErrStruct struct {
+			X failingFlowMarshaler `yaml:"x,flow"`
+		}
+		var buf bytes.Buffer
+		d, err := NewDumper(&buf)
+		if err != nil {
+			t.Fatalf("NewDumper failed: %v", err)
+		}
+		if err := d.Dump(flowErrStruct{}); err == nil {
+			t.Fatal("expected Dump to return marshaler error")
+		}
+		if err := d.Dump([]int{1, 2}); err != nil {
+			t.Fatalf("Dump second doc failed: %v", err)
+		}
+		if err := d.Close(); err != nil {
+			t.Fatalf("Close failed: %v", err)
+		}
+		want := "- 1\n- 2\n"
 		if buf.String() != want {
 			t.Fatalf("got:\n%s\nwant:\n%s", buf.String(), want)
 		}
