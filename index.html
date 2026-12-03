@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>go-yaml CLI</title>
-  <link rel="stylesheet" href="./app.css?v=9eff4fb0dc0ff1d88c9b">
-  <link rel="stylesheet" href="./style.css?v=9eff4fb0dc0ff1d88c9b">
+  <link rel="stylesheet" href="./app.css?v=b72543db40a5c95530b2">
+  <link rel="stylesheet" href="./style.css?v=b72543db40a5c95530b2">
 </head>
 <body>
   <header>
@@ -81,10 +81,10 @@ make cli
         default. Plugin dropdowns also let you choose the default without fixing
         its current value. Controls appear when they apply to the selected
         implementation and mode.</p>
-      <p>The Option settings and Plugin settings menus at the ends of their
-        sections can copy settings to other outputs or import/export settings
-        files. When exporting, select an existing file to preserve its other
-        section, or choose New file. The result downloads as a new file.</p>
+      <p>Open Copy Settings to copy to several outputs, copy from one output,
+        read from a YAML file, or download settings.
+        Each section has Options, API, and Plugins checkboxes and its own
+        action button.</p>
       <p>Focus an Options pane and use the pencil button to edit settings beyond
         the visual controls, including
         inline plugin data. Filesystem references, plugin imports, external
@@ -175,7 +175,7 @@ make cli
       if (status) status.textContent = 'Unable to start CLI: ' + String(event.reason);
     });
   </script>
-  <script src="./wasm_exec.js?v=9eff4fb0dc0ff1d88c9b"></script>
-  <script type="module" src="./app.js?v=9eff4fb0dc0ff1d88c9b"></script>
+  <script src="./wasm_exec.js?v=b72543db40a5c95530b2"></script>
+  <script type="module" src="./app.js?v=b72543db40a5c95530b2"></script>
 </body>
 </html>
