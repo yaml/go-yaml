@@ -26,7 +26,7 @@ func TestAliasDataRootPaths(t *testing.T) {
 		{"*//", []any{}},
 	} {
 		t.Run(tc.input, func(t *testing.T) {
-			p := newAliasPlugin(t, aliasdata.WithParent(true), aliasdata.WithStream(false))
+			p := newAliasPlugin(t, aliasdata.WithRelative(true), aliasdata.WithStream(false))
 			var got any
 			err := yaml.Load([]byte(tc.input), &got, yaml.WithPlugin(p))
 			if err != nil || !reflect.DeepEqual(got, tc.want) {
@@ -38,7 +38,7 @@ func TestAliasDataRootPaths(t *testing.T) {
 
 func TestAliasDataRootFailures(t *testing.T) {
 	for _, mode := range []aliasdata.PathFail{aliasdata.PathFailError, aliasdata.PathFailNil, aliasdata.PathFailString} {
-		p := newAliasPlugin(t, aliasdata.WithParent(true), aliasdata.WithPathFail(mode))
+		p := newAliasPlugin(t, aliasdata.WithRelative(true), aliasdata.WithPathFail(mode))
 		for _, alias := range []string{"*/.foo", "*//.0", "*///foo", "*//+1", "*//-0", "*//01", "*//-01", "*//9999999999999999999999", "*//0", "*//-1", "*/missing", "*/0"} {
 			var got map[string]any
 			err := yaml.Load([]byte("value: "+alias), &got, yaml.WithPlugin(p))
@@ -69,7 +69,7 @@ func TestAliasDataRootFailures(t *testing.T) {
 }
 
 func TestAliasDataRootHistory(t *testing.T) {
-	p := newAliasPlugin(t, aliasdata.WithParent(true), aliasdata.WithStream(false))
+	p := newAliasPlugin(t, aliasdata.WithRelative(true), aliasdata.WithStream(false))
 	input := "--- 42\n---\n--- [red, blue]\n---\nfirst: *//0\nempty: *//1\nlast: *//-1.1\nall: *//\n--- *//-1.last\n"
 	want := []any{42, nil, []any{"red", "blue"}, map[string]any{"first": 42, "empty": nil, "last": "blue", "all": []any{42, nil, []any{"red", "blue"}}}, "blue"}
 	var all []any

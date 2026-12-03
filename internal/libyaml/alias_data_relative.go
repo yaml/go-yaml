@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-type parentReference struct {
+type relativeReference struct {
 	root     bool
 	base     *Node
 	parts    []string
@@ -33,16 +33,16 @@ func (p *anchorPolicy) relative(n *Node) bool {
 		parts := strings.Split(name, ".")
 		for _, source := range []map[string]*Node{p.current, p.sources.Data, p.sources.File, p.sources.Env, p.prior} {
 			if base, ok := source[parts[0]]; ok {
-				p.pending[n] = &parentReference{base: base, parts: parts[1:], err: validateAliasPath(name, parts)}
+				p.pending[n] = &relativeReference{base: base, parts: parts[1:], err: validateAliasPath(name, parts)}
 				return true
 			}
 		}
 		return false
 	}
 	if p.pending == nil {
-		p.pending = map[*Node]*parentReference{}
+		p.pending = map[*Node]*relativeReference{}
 	}
-	r := &parentReference{}
+	r := &relativeReference{}
 	p.pending[n] = r
 	depth := 0
 	suffix := name
@@ -124,7 +124,7 @@ func (p *anchorPolicy) snapshot(n *Node, copies map[*Node]*Node) *Node {
 	return &c
 }
 
-func (p *anchorPolicy) resolveParent(n *Node) (err error) {
+func (p *anchorPolicy) resolveRelative(n *Node) (err error) {
 	r := p.pending[n]
 	if r == nil || r.state == 2 {
 		return nil
@@ -161,7 +161,7 @@ func (p *anchorPolicy) resolveParent(n *Node) (err error) {
 	}
 	for _, part := range parts {
 		var err error
-		node, err = walkAliasPathWithResolver(n.Value, node, []string{part}, p.resolveParent)
+		node, err = walkAliasPathWithResolver(n.Value, node, []string{part}, p.resolveRelative)
 		if err != nil {
 			return err
 		}
@@ -173,7 +173,7 @@ func (p *anchorPolicy) resolveParent(n *Node) (err error) {
 
 // Validate completed targets separately from binding. A collection may be
 // traversed while another reference to it is still awaiting completion.
-func checkParentCycles(n *Node, active, done map[*Node]bool) error {
+func checkRelativeCycles(n *Node, active, done map[*Node]bool) error {
 	if n == nil || done[n] {
 		return nil
 	}
@@ -181,11 +181,11 @@ func checkParentCycles(n *Node, active, done map[*Node]bool) error {
 		return errors.New("cyclic relative alias graph")
 	}
 	active[n] = true
-	if err := checkParentCycles(n.Alias, active, done); err != nil {
+	if err := checkRelativeCycles(n.Alias, active, done); err != nil {
 		return err
 	}
 	for _, child := range n.Content {
-		if err := checkParentCycles(child, active, done); err != nil {
+		if err := checkRelativeCycles(child, active, done); err != nil {
 			return err
 		}
 	}
@@ -194,28 +194,28 @@ func checkParentCycles(n *Node, active, done map[*Node]bool) error {
 	return nil
 }
 
-func (p *anchorPolicy) finishParents() error {
+func (p *anchorPolicy) finishRelatives() error {
 	for n := range p.pending {
-		if err := p.resolveParent(n); err != nil {
-			return fmt.Errorf("alias-data parent %q at line %d column %d: %w", n.Value, n.Line, n.Column, err)
+		if err := p.resolveRelative(n); err != nil {
+			return fmt.Errorf("alias-data relative %q at line %d column %d: %w", n.Value, n.Line, n.Column, err)
 		}
 	}
 	done := map[*Node]bool{}
 	for n := range p.pending {
-		if err := checkParentCycles(n, map[*Node]bool{}, done); err != nil {
-			return fmt.Errorf("alias-data parent %q at line %d column %d: %w", n.Value, n.Line, n.Column, err)
+		if err := checkRelativeCycles(n, map[*Node]bool{}, done); err != nil {
+			return fmt.Errorf("alias-data relative %q at line %d column %d: %w", n.Value, n.Line, n.Column, err)
 		}
 	}
 	p.pending = nil
 	return nil
 }
 
-// Root references share deferred binding and failure handling with parents.
+// Root references share deferred binding and failure handling with other relative references.
 func (p *anchorPolicy) rootReference(n *Node) bool {
 	if p.pending == nil {
-		p.pending = map[*Node]*parentReference{}
+		p.pending = map[*Node]*relativeReference{}
 	}
-	r := &parentReference{}
+	r := &relativeReference{}
 	p.pending[n] = r
 	name := n.Value
 	if !strings.HasPrefix(name, "//") {

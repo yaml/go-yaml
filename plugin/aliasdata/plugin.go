@@ -26,7 +26,7 @@ type Plugin struct {
 	stream    bool
 	streamSet bool
 	path      bool
-	parent    bool
+	relative  bool
 	pathfail  PathFail
 	disable   bool
 }
@@ -78,9 +78,9 @@ func WithPath(enabled bool) Option {
 	return func(p *Plugin) { p.path = enabled }
 }
 
-// WithParent enables relative paths and collection snapshots.
-func WithParent(enabled bool) Option {
-	return func(p *Plugin) { p.parent = enabled }
+// WithRelative enables sibling, ancestor, and root paths and collection snapshots.
+func WithRelative(enabled bool) Option {
+	return func(p *Plugin) { p.relative = enabled }
 }
 
 // WithDisable rejects alias references while allowing anchor declarations.
@@ -171,7 +171,7 @@ func NewFromYAML(config map[string]any) (*Plugin, error) {
 			options = append(options, WithFile(path))
 		case "env":
 			options = append(options, WithEnv(value))
-		case "stream", "disable", "path", "parent":
+		case "stream", "disable", "path", "relative":
 			flag, ok := value.(bool)
 			if !ok {
 				return nil, fmt.Errorf("alias-data: %s must be a boolean", key)
@@ -179,8 +179,8 @@ func NewFromYAML(config map[string]any) (*Plugin, error) {
 			if key == "stream" {
 				options = append(options, WithStream(flag))
 			}
-			if key == "parent" {
-				options = append(options, WithParent(flag))
+			if key == "relative" {
+				options = append(options, WithRelative(flag))
 			}
 			if key == "path" {
 				options = append(options, WithPath(flag))
@@ -197,7 +197,7 @@ func (p *Plugin) NewAliasDataContext(
 	services libyaml.AliasDataServices,
 ) (libyaml.AliasDataContext, error) {
 	sources := libyaml.AliasDataSources{
-		PathFail: string(p.pathfail), Stream: p.stream, Path: p.path, Parent: p.parent, Disable: p.disable,
+		PathFail: string(p.pathfail), Stream: p.stream, Path: p.path, Relative: p.relative, Disable: p.disable,
 	}
 	if p.disable {
 		return libyaml.NewAliasDataPolicy(sources), nil

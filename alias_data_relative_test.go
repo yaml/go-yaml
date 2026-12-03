@@ -12,7 +12,7 @@ import (
 	"go.yaml.in/yaml/v4/plugin/aliasdata"
 )
 
-func TestAliasDataParent(t *testing.T) {
+func TestAliasDataRelative(t *testing.T) {
 	for _, tc := range []struct {
 		input   string
 		want    any
@@ -48,7 +48,7 @@ func TestAliasDataParent(t *testing.T) {
 		{"[*.-999999999999999999999999]", nil, "out of range"},
 	} {
 		t.Run(tc.input, func(t *testing.T) {
-			p := newAliasPlugin(t, aliasdata.WithParent(true))
+			p := newAliasPlugin(t, aliasdata.WithRelative(true))
 			var got any
 			err := yaml.Load([]byte(tc.input), &got, yaml.WithPlugin(p))
 			if tc.failure != "" {
@@ -64,9 +64,15 @@ func TestAliasDataParent(t *testing.T) {
 	}
 }
 
-func TestAliasDataParentOptions(t *testing.T) {
+func TestAliasDataRelativeOptions(t *testing.T) {
+	if _, err := aliasdata.NewFromYAML(map[string]any{"parent": true}); err == nil || !strings.Contains(err.Error(), `unknown key "parent"`) {
+		t.Fatalf("old option was not rejected: %v", err)
+	}
+	if _, err := aliasdata.NewFromYAML(map[string]any{"disable": true, "parent": true}); err != nil {
+		t.Fatalf("disabled policy validated saved settings: %v", err)
+	}
 	for _, config := range []map[string]any{
-		{"parent": true}, {"parent": true, "path": false, "stream": false},
+		{"relative": true}, {"relative": true, "path": false, "stream": false},
 	} {
 		p, err := aliasdata.NewFromYAML(config)
 		if err != nil {
@@ -78,10 +84,10 @@ func TestAliasDataParentOptions(t *testing.T) {
 			t.Fatalf("%#v: %v", got, err)
 		}
 	}
-	if _, err := aliasdata.NewFromYAML(map[string]any{"parent": "true"}); err == nil {
-		t.Fatal("accepted nonboolean parent")
+	if _, err := aliasdata.NewFromYAML(map[string]any{"relative": "true"}); err == nil {
+		t.Fatal("accepted nonboolean relative")
 	}
-	p := newAliasPlugin(t, aliasdata.WithParent(true), aliasdata.WithPath(true))
+	p := newAliasPlugin(t, aliasdata.WithRelative(true), aliasdata.WithPath(true))
 	var got any
 	err := yaml.Load([]byte("root: &r {a: *.b, b: {v: 42}}\ncopy: *r.a.v\n"), &got, yaml.WithPlugin(p))
 	if err != nil {
@@ -100,23 +106,23 @@ func TestAliasDataSiblingOptionIsolation(t *testing.T) {
 		failure string
 	}{
 		{
-			"parent disabled",
-			[]aliasdata.Option{aliasdata.WithParent(false)},
+			"relative disabled",
+			[]aliasdata.Option{aliasdata.WithRelative(false)},
 			"[42, *.-1]", "unknown anchor",
 		},
 		{
 			"aliases disabled",
-			[]aliasdata.Option{aliasdata.WithParent(true), aliasdata.WithDisable(true)},
+			[]aliasdata.Option{aliasdata.WithRelative(true), aliasdata.WithDisable(true)},
 			"[42, *.-1]", "disabled",
 		},
 		{
 			"named paths unchanged",
-			[]aliasdata.Option{aliasdata.WithParent(true), aliasdata.WithPath(true)},
+			[]aliasdata.Option{aliasdata.WithRelative(true), aliasdata.WithPath(true)},
 			"[&a [42], *a.-1]", "sequence index",
 		},
 		{
 			"later path segments absolute",
-			[]aliasdata.Option{aliasdata.WithParent(true)},
+			[]aliasdata.Option{aliasdata.WithRelative(true)},
 			"[[42], *.-1.-1]", "sequence index",
 		},
 	} {
@@ -132,7 +138,7 @@ func TestAliasDataSiblingOptionIsolation(t *testing.T) {
 }
 
 func TestAliasDataSnapshotTypes(t *testing.T) {
-	p := newAliasPlugin(t, aliasdata.WithParent(true))
+	p := newAliasPlugin(t, aliasdata.WithRelative(true))
 	input := []byte("[{1: value, text: '001', flag: true}, *.]\n")
 	var values []any
 	if err := yaml.Load(input, &values, yaml.WithPlugin(p)); err != nil {
@@ -158,9 +164,9 @@ func TestAliasDataSnapshotTypes(t *testing.T) {
 	}
 }
 
-func TestAliasDataParentGraphCycles(t *testing.T) {
+func TestAliasDataRelativeGraphCycles(t *testing.T) {
 	for _, mode := range []aliasdata.PathFail{aliasdata.PathFailError, aliasdata.PathFailNil, aliasdata.PathFailString} {
-		p := newAliasPlugin(t, aliasdata.WithParent(true), aliasdata.WithPathFail(mode))
+		p := newAliasPlugin(t, aliasdata.WithRelative(true), aliasdata.WithPathFail(mode))
 		for _, input := range []string{"a: *.b\nb: {self: *^.a}", "a: *.b.x\nb: {x: *^.a}", "a: *.b\nb: *.a"} {
 			var node yaml.Node
 			if err := yaml.Load([]byte(input), &node, yaml.WithPlugin(p)); err == nil || !strings.Contains(err.Error(), "cyclic") {

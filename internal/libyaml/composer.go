@@ -186,7 +186,7 @@ func (c *Composer) document() *Node {
 
 	n := c.node(DocumentNode, "", "")
 	c.doc = n
-	if p, ok := c.aliasData.(*anchorPolicy); ok && p.sources.Parent {
+	if p, ok := c.aliasData.(*anchorPolicy); ok && p.sources.Relative {
 		p.document = n
 	}
 	c.expect(DOCUMENT_START_EVENT)
@@ -196,7 +196,7 @@ func (c *Composer) document() *Node {
 	}
 	c.expect(DOCUMENT_END_EVENT)
 	if p, ok := c.aliasData.(*anchorPolicy); ok {
-		if err := p.finishParents(); err != nil {
+		if err := p.finishRelatives(); err != nil {
 			c.failAliasData(err, c.event.StartMark)
 		}
 	}
@@ -204,7 +204,7 @@ func (c *Composer) document() *Node {
 		c.failAliasData(err, Mark{Line: n.Line, Column: n.Column})
 	}
 
-	if p, ok := c.aliasData.(*anchorPolicy); ok && p.sources.Parent && !p.sources.Disable {
+	if p, ok := c.aliasData.(*anchorPolicy); ok && p.sources.Relative && !p.sources.Disable {
 		p.documents = append(p.documents, n.Content[0])
 	}
 
@@ -239,7 +239,7 @@ func (c *Composer) alias() *Node {
 	n := c.node(AliasNode, "", string(c.event.Anchor))
 	var found bool
 	var err error
-	if p, ok := c.aliasData.(*anchorPolicy); ok && p.sources.Parent && !p.sources.Disable {
+	if p, ok := c.aliasData.(*anchorPolicy); ok && p.sources.Relative && !p.sources.Disable {
 		if p.relative(n) {
 			c.expect(ALIAS_EVENT)
 			return n
@@ -457,7 +457,7 @@ func (c *Composer) anchor(n *Node, anchor []byte) {
 
 // parseChild composes the next node and adds it as a child to the parent.
 func (c *Composer) parseChild(parent *Node) *Node {
-	if p, ok := c.aliasData.(*anchorPolicy); ok && p.sources.Parent &&
+	if p, ok := c.aliasData.(*anchorPolicy); ok && p.sources.Relative &&
 		(parent.Kind == MappingNode || parent.Kind == SequenceNode) {
 		p.parents = append(p.parents, parent)
 		defer func() { p.parents = p.parents[:len(p.parents)-1] }()

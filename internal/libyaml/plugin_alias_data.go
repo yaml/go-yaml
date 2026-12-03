@@ -47,16 +47,16 @@ type AliasDataServices struct {
 // AliasDataSources holds resolved, operation-local source nodes.
 // This is an internal implementation detail shared with plugin/aliasdata.
 type AliasDataSources struct {
-	PathFail                      string
-	Data, File, Env               map[string]*Node
-	Stream, Path, Parent, Disable bool
+	PathFail                        string
+	Data, File, Env                 map[string]*Node
+	Stream, Path, Relative, Disable bool
 }
 
 type anchorPolicy struct {
 	document  *Node
 	documents []*Node
 	parents   []*Node
-	pending   map[*Node]*parentReference
+	pending   map[*Node]*relativeReference
 	sources   AliasDataSources
 	current   map[string]*Node
 	prior     map[string]*Node

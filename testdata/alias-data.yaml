@@ -756,9 +756,9 @@
     copy: *missing.foo/bar
   error: invalid path segment
 
-- name: parent forward siblings
+- name: relative forward siblings
   config: |
-    plugin: {alias-data: {parent: true}}
+    plugin: {alias-data: {relative: true}}
   yaml: |
     first: *.later
     later: 42
@@ -766,16 +766,16 @@
     first: 42
     later: 42
 
-- name: parent snapshot with pending reference
+- name: relative snapshot with pending reference
   config: |
-    plugin: {alias-data: {parent: true}}
+    plugin: {alias-data: {relative: true}}
   yaml: |
     [*.2, *., 42]
   want: [42, [42], 42]
 
-- name: parent sequence sibling offsets and paths
+- name: relative sequence sibling offsets and paths
   config: |
-    plugin: {alias-data: {parent: true}}
+    plugin: {alias-data: {relative: true}}
   yaml: |
     - {items: [red, blue]}
     - *.-1.items.1
@@ -789,9 +789,9 @@
   - middle
   - {items: [green, gold]}
 
-- name: parent ancestor sequence index and offset
+- name: relative ancestor sequence index and offset
   config: |
-    plugin: {alias-data: {parent: true}}
+    plugin: {alias-data: {relative: true}}
   yaml: |
     - first
     - {items: [red, blue]}
@@ -802,16 +802,16 @@
   - {items: [red, blue]}
   - - [red, blue]
 
-- name: parent sequence offset boundary
+- name: relative sequence offset boundary
   config: |
-    plugin: {alias-data: {parent: true}}
+    plugin: {alias-data: {relative: true}}
   yaml: |
     [42, *.+1]
   error: sibling offset out of range
 
-- name: parent quoted signed mapping keys
+- name: relative quoted signed mapping keys
   config: |
-    plugin: {alias-data: {parent: true}}
+    plugin: {alias-data: {relative: true}}
   yaml: |
     '-1': before
     '+2': after
@@ -823,9 +823,9 @@
     a: before
     b: after
 
-- name: parent numeric string key parses and resolves
+- name: relative numeric string key parses and resolves
   config: |
-    plugin: {alias-data: {parent: true}}
+    plugin: {alias-data: {relative: true}}
   yaml: |
     '123': found
     nested:
@@ -839,14 +839,14 @@
 
 - name: pathfail nil sequence failures
   config: |
-    plugin: {alias-data: {parent: true, pathfail: nil}}
+    plugin: {alias-data: {relative: true, pathfail: nil}}
   yaml: |
     [*.word, *.'123', *.+999, *.-999, *.00]
   want: [null, null, null, null, null]
 
 - name: pathfail string snapshot and dependencies
   config: |
-    plugin: {alias-data: {parent: true, pathfail: string}}
+    plugin: {alias-data: {relative: true, pathfail: string}}
   yaml: |
     [*.missing, *., *.0.x]
   want: ['*.missing', ['*.missing'], '*.0.x']
@@ -879,17 +879,17 @@
     value: *a.missing
   error: merge source must be a mapping
 
-- name: parent integer mapping key remains unsupported
+- name: relative integer mapping key remains unsupported
   config: |
-    plugin: {alias-data: {parent: true}}
+    plugin: {alias-data: {relative: true}}
   yaml: |
     123: found
     value: *.'123'
   error: missing mapping key
 
-- name: parent merge through an alias chain
+- name: relative merge through an alias chain
   config: |
-    plugin: {alias-data: {parent: true}}
+    plugin: {alias-data: {relative: true}}
   yaml: |
     defaults: {v: 42}
     source: *.defaults
@@ -903,7 +903,7 @@
 
 - name: finite collection dependency
   config: |
-    plugin: {alias-data: {parent: true}}
+    plugin: {alias-data: {relative: true}}
   yaml: |
     a: *.b
     b: {x: 42, y: *^.a.x}
@@ -911,9 +911,9 @@
     a: {x: 42, y: 42}
     b: {x: 42, y: 42}
 
-- name: parent merge selects an explicit key first
+- name: relative merge selects an explicit key first
   config: |
-    plugin: {alias-data: {parent: true}}
+    plugin: {alias-data: {relative: true}}
   yaml: |
     base: {x: 42}
     <<: *.base
@@ -923,7 +923,7 @@
 
 - name: relative alias as mapping key
   config: |
-    plugin: {alias-data: {parent: true}}
+    plugin: {alias-data: {relative: true}}
   yaml: |
     ? *.name
     : value
@@ -936,7 +936,7 @@
 
 - name: quoted merge key remains ordinary data
   config: |
-    plugin: {alias-data: {parent: true}}
+    plugin: {alias-data: {relative: true}}
   yaml: |
     '<<': *.answer
     answer: 42
@@ -946,7 +946,7 @@
 
 - name: tagged string merge key remains ordinary data
   config: |
-    plugin: {alias-data: {parent: true}}
+    plugin: {alias-data: {relative: true}}
   yaml: |
     !!str <<: *.answer
     answer: 42
@@ -954,9 +954,9 @@
     '<<': 42
     answer: 42
 
-- name: parent path lazily resolves a required merge source
+- name: relative path lazily resolves a required merge source
   config: |
-    plugin: {alias-data: {parent: true}}
+    plugin: {alias-data: {relative: true}}
   yaml: |
     base: {x: 42}
     item: {<<: *^.base}
@@ -968,7 +968,7 @@
 
 - name: bound collection cycle is still rejected
   config: |
-    plugin: {alias-data: {parent: true, pathfail: nil}}
+    plugin: {alias-data: {relative: true, pathfail: nil}}
   yaml: |
     a: *.b
     b: {self: *^.a}
@@ -976,7 +976,7 @@
 
 - name: document and stream root paths
   config: |
-    plugin: {alias-data: {parent: true, stream: false}}
+    plugin: {alias-data: {relative: true, stream: false}}
   all: true
   yaml: |
     ---
@@ -996,7 +996,7 @@
     history:
     - foo: {bar: 42}
 
-- name: root prefixes remain literal with parent disabled
+- name: root prefixes remain literal with relative disabled
   yaml: |
     first: &/ 42
     second: &// 7
@@ -1010,14 +1010,14 @@
 
 - name: disabled aliases reject stream roots
   config: |
-    plugin: {alias-data: {parent: true, disable: true}}
+    plugin: {alias-data: {relative: true, disable: true}}
   yaml: |
     value: *//
   error: aliases are disabled
 
 - name: root history does not retain named anchors
   config: |
-    plugin: {alias-data: {parent: true, stream: false}}
+    plugin: {alias-data: {relative: true, stream: false}}
   all: true
   yaml: |
     --- &saved 42

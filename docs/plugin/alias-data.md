@@ -45,7 +45,7 @@ ordinary YAML alias processing is otherwise active by default.
 | `{stream: true}` | Retain anchors across documents |
 | `{path: true}` | Dotted paths and stream retention |
 | `{path: true, stream: false}` | Dotted paths within each document |
-| `{parent: true}` | Relative paths, sibling offsets, and snapshots |
+| `{relative: true}` | Relative paths, sibling offsets, and snapshots |
 | `false`, `disable`, or `{disable: true}` | Reject alias references |
 
 Disabling aliases permits unused `&anchor` declarations and quoted `'*text'`.
@@ -159,7 +159,7 @@ Dots always separate segments when enabled, including when an exact dotted
 anchor name exists.
 The default `path: false` preserves literal dotted anchor names.
 Aliases without dots bypass path validation even when path mode is enabled.
-Document and stream root paths require `parent: true`, described below.
+Document and stream root paths require `relative: true`, described below.
 
 `path: true` enables stream retention unless `stream: false` is explicit.
 The built-in and reference parsers accept dotted aliases.
@@ -189,7 +189,7 @@ err = yaml.Load([]byte("<<: *defaults\nsize: 5\n"), &value,
     yaml.WithPlugin(plugin))
 ```
 
-Other options are `WithFile`, `WithEnv`, `WithPath`, `WithParent`, and
+Other options are `WithFile`, `WithEnv`, `WithPath`, `WithRelative`, and
 `WithDisable`, and `WithPathFail`.
 Use `aliasdata.WithPath(true)` for dotted paths.
 `New()` explicitly selects stream mode.
@@ -257,7 +257,9 @@ Alias-Data is an in-process policy API with no shared-library installation.
 
 ## Relative aliases
 
-Enable `parent: true` or `aliasdata.WithParent(true)` for relative aliases.
+Enable `relative: true` or `aliasdata.WithRelative(true)` for relative aliases.
+These select related data, including siblings and ancestors, using positions
+within the current document or stream.
 This option is independent of `path` and does not enable named-anchor
 retention across documents.
 It also enables document and stream root aliases.
@@ -289,7 +291,7 @@ Captured references still resolve in their original document context, including
 references to later values, but later collection entries are not added.
 In the example, `snapshot` contains `first: 42` and `later: 42`, without `nested`.
 
-When parent mode is disabled, ordinary literal alias lookup remains unchanged.
+When relative mode is disabled, ordinary literal alias lookup remains unchanged.
 Disabling aliases also disables relative aliases.
 
 ### Sequences and sibling offsets
@@ -302,7 +304,7 @@ Negative offsets do not count from the end of a sequence.
 Forward references work with both absolute indices and relative offsets.
 
 ```yaml
-# Input with parent: true
+# Input with relative: true
 - {items: [red, blue]}
 - *.-1.items.1
 - *.+2.items.0
@@ -355,7 +357,7 @@ Bare collection snapshots also work in sequences: `[1, 2, *.]` becomes
 ```yaml
 plugin:
   alias-data:
-    parent: true
+    relative: true
     pathfail: string
 ```
 
@@ -385,14 +387,14 @@ nested:
     value: *^^.'123'
 ```
 
-With `parent: true`, `value` becomes `found`.
+With `relative: true`, `value` becomes `found`.
 An integer mapping key `123` is distinct and cannot be selected by this path.
 Quoted numeric keys fail on sequences, just as unquoted indices and offsets
 fail on mappings.
 
 ### Document and stream roots
 
-With `parent: true`, `*/foo.bar` selects a path from the completed current
+With `relative: true`, `*/foo.bar` selects a path from the completed current
 root, including forward references.
 For sequence roots, `*/0.foo` selects the first entry and then key `foo`.
 Bare `*/` references the completed root, not a snapshot.
@@ -420,7 +422,7 @@ A history sequence retains the same entries when later documents load.
 Each parsed document counts, including explicit empty documents as null.
 Each loader starts with independent history.
 History works with `stream: false`; that setting controls named anchors only.
-Enabling parent aliases retains prior document roots for the loader's lifetime.
+Enabling relative aliases retains prior document roots for the loader's lifetime.
 
 Stream selectors accept `0`, positive decimal indices without leading zeros,
 and negative indices such as `-1`.
@@ -434,4 +436,4 @@ while `*/.foo`, `*//.0`, and `*///foo` are invalid.
 Invalid selectors, unavailable documents, and other path lookup failures use
 `pathfail: error`, `nil`, or `string` as configured.
 Cycles and structural errors remain fatal.
-With parent mode disabled, slash-prefixed names retain ordinary alias behavior.
+With relative mode disabled, slash-prefixed names retain ordinary alias behavior.

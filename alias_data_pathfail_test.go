@@ -18,7 +18,7 @@ func TestAliasDataPathFail(t *testing.T) {
 	} {
 		for _, mode := range []aliasdata.PathFail{aliasdata.PathFailError, aliasdata.PathFailNil, aliasdata.PathFailString} {
 			t.Run(input+"/"+string(mode), func(t *testing.T) {
-				p := newAliasPlugin(t, aliasdata.WithParent(true), aliasdata.WithPath(true), aliasdata.WithPathFail(mode))
+				p := newAliasPlugin(t, aliasdata.WithRelative(true), aliasdata.WithPath(true), aliasdata.WithPathFail(mode))
 				var got map[string]any
 				err := yaml.Load([]byte("foo: "+input+"\n"), &got, yaml.WithPlugin(p))
 				if mode == aliasdata.PathFailError {
@@ -41,7 +41,7 @@ func TestAliasDataPathFail(t *testing.T) {
 		}
 	}
 	for _, mode := range []aliasdata.PathFail{aliasdata.PathFailNil, aliasdata.PathFailString} {
-		p := newAliasPlugin(t, aliasdata.WithParent(true), aliasdata.WithPath(true), aliasdata.WithPathFail(mode))
+		p := newAliasPlugin(t, aliasdata.WithRelative(true), aliasdata.WithPath(true), aliasdata.WithPathFail(mode))
 		for _, input := range []string{"a: *.b\nb: *.a", "a: *unknown"} {
 			var got any
 			if err := yaml.Load([]byte(input), &got, yaml.WithPlugin(p)); err == nil {
