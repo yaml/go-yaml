@@ -702,6 +702,13 @@
 
 # Omitted keys
 - decode:
+    name: omitted key with an omitted value
+    yaml: ':'
+    type: map[any]any
+    want:
+      null: null
+
+- decode:
     name: omitted key with a scalar value
     yaml: ': a'
     type: map[any]any
