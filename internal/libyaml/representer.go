@@ -52,6 +52,7 @@ func NewRepresenter(opts *Options) *Representer {
 // Represent converts a Go value to a YAML node tree.
 // This is the primary method for the Representer stage in the dump pipeline.
 func (r *Representer) Represent(tag string, in reflect.Value) *Node {
+	r.flow = false
 	var node *Node
 	if in.IsValid() {
 		node, _ = in.Interface().(*Node)
@@ -208,6 +209,7 @@ func (r *Representer) structv(tag string, in reflect.Value) *Node {
 		content = append(content, r.represent("", reflect.ValueOf(info.Key)))
 		r.flow = info.Flow
 		content = append(content, r.represent("", value))
+		r.flow = false
 	}
 	if sinfo.InlineMap >= 0 {
 		m := in.Field(sinfo.InlineMap)
