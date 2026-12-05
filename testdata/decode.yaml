@@ -764,6 +764,13 @@
       a: b
 
 - decode:
+    name: tab directly after key indicators before a plain scalar
+    yaml: "?\ta\n:\tb\n"
+    type: map[string]string
+    want:
+      a: b
+
+- decode:
     name: tab between an explicit key indicator and a quoted scalar
     yaml: "? \t\"d\"\n: \t'e'\n"
     type: map[string]string
@@ -771,8 +778,22 @@
       d: e
 
 - decode:
+    name: tab directly after key indicators before a quoted scalar
+    yaml: "?\t\"d\"\n:\t'e'\n"
+    type: map[string]string
+    want:
+      d: e
+
+- decode:
     name: tab between an explicit key indicator and a block scalar
     yaml: "? \t|\n  a\n: \t>\n  b\n"
+    type: map[string]string
+    want:
+      "a\n": "b\n"
+
+- decode:
+    name: tab directly after key indicators before a block scalar
+    yaml: "?\t|\n  a\n:\t>\n  b\n"
     type: map[string]string
     want:
       "a\n": "b\n"
