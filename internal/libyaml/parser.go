@@ -200,6 +200,15 @@ type Comment struct {
 	Head []byte
 	Line []byte
 	Foot []byte
+
+	// SyntheticPosition reports that token input supplied no source position.
+	SyntheticPosition bool
+}
+
+// sequenceEntryFoot marks a dash's comment group in the foot buffer.
+type sequenceEntryFoot struct {
+	dashEnd    Mark
+	start, end int
 }
 
 const indentStyleUnknown byte = 0
@@ -241,6 +250,7 @@ type Parser struct {
 	LineComment []byte
 	// FootComment is the current foot comments.
 	FootComment  []byte
+	entryFoot    sequenceEntryFoot
 	tail_comment []byte // Foot comment that happens at the end of a block.
 	stem_comment []byte // Comment in item preceding a nested structure (list inside list item, etc)
 
@@ -1063,22 +1073,8 @@ func (parser *Parser) parseBlockSequenceEntry(event *Event, first bool) error {
 	}
 
 	if token.Type == BLOCK_ENTRY_TOKEN {
-		mark := token.EndMark
-		prior_head_len := len(parser.HeadComment)
-		parser.skipToken()
-		if err := parser.splitStemComment(prior_head_len); err != nil {
-			return err
-		}
-		if err := parser.peekToken(&token); err != nil {
-			return err
-		}
-		if token.Type != BLOCK_ENTRY_TOKEN && token.Type != BLOCK_END_TOKEN {
-			parser.states = append(parser.states, PARSE_BLOCK_SEQUENCE_ENTRY_STATE)
-			return parser.parseNode(event, true, false)
-		} else {
-			parser.state = PARSE_BLOCK_SEQUENCE_ENTRY_STATE
-			return parser.processEmptyScalar(event, mark)
-		}
+		return parser.parseSequenceEntry(event, token,
+			PARSE_BLOCK_SEQUENCE_ENTRY_STATE)
 	}
 	if token.Type == BLOCK_END_TOKEN {
 		parser.state = parser.states[len(parser.states)-1]
@@ -1113,24 +1109,8 @@ func (parser *Parser) parseIndentlessSequenceEntry(event *Event) error {
 	}
 
 	if token.Type == BLOCK_ENTRY_TOKEN {
-		mark := token.EndMark
-		prior_head_len := len(parser.HeadComment)
-		parser.skipToken()
-		if err := parser.splitStemComment(prior_head_len); err != nil {
-			return err
-		}
-		if err := parser.peekToken(&token); err != nil {
-			return err
-		}
-		if token.Type != BLOCK_ENTRY_TOKEN &&
-			token.Type != KEY_TOKEN &&
-			token.Type != VALUE_TOKEN &&
-			token.Type != BLOCK_END_TOKEN {
-			parser.states = append(parser.states, PARSE_INDENTLESS_SEQUENCE_ENTRY_STATE)
-			return parser.parseNode(event, true, false)
-		}
-		parser.state = PARSE_INDENTLESS_SEQUENCE_ENTRY_STATE
-		return parser.processEmptyScalar(event, mark)
+		return parser.parseSequenceEntry(event, token,
+			PARSE_INDENTLESS_SEQUENCE_ENTRY_STATE)
 	}
 	parser.state = parser.states[len(parser.states)-1]
 	parser.states = parser.states[:len(parser.states)-1]
@@ -1141,6 +1121,114 @@ func (parser *Parser) parseIndentlessSequenceEntry(event *Event) error {
 		EndMark:   token.StartMark, // [Go] Shouldn't this be token.end_mark?
 	}
 	return nil
+}
+
+// Parse the optional node after a block sequence entry indicator.
+func (parser *Parser) parseSequenceEntry(
+	event *Event, dash *Token, state ParserState,
+) error {
+	mark := dash.EndMark
+	positioned := !dash.SyntheticPosition
+	priorHeadLen := len(parser.HeadComment)
+	parser.skipToken()
+	// Look ahead before unfolding comments, which loses their source marks.
+	if err := parser.fetchMoreTokens(); err != nil {
+		return err
+	}
+	token := &parser.tokens[parser.tokens_head]
+	empty := token.Type == BLOCK_ENTRY_TOKEN || token.Type == BLOCK_END_TOKEN ||
+		state == PARSE_INDENTLESS_SEQUENCE_ENTRY_STATE &&
+			(token.Type == KEY_TOKEN || token.Type == VALUE_TOKEN)
+	if empty {
+		var head, line []byte
+		if positioned {
+			line = parser.takeSequenceEntryComment(mark)
+			if len(line) > 0 {
+				head = parser.HeadComment
+				parser.HeadComment = nil
+			}
+		}
+		parser.UnfoldComments(token)
+		parser.state = state
+		if err := parser.processEmptyScalar(event, mark); err != nil {
+			return err
+		}
+		event.HeadComment = head
+		event.LineComment = line
+		return nil
+	}
+	if err := parser.splitStemComment(priorHeadLen); err != nil {
+		return err
+	}
+	parser.states = append(parser.states, state)
+	return parser.parseNode(event, true, false)
+}
+
+// Take only the comment on the dash's line.
+// Leave any following comment text queued for its existing owner.
+func (parser *Parser) takeSequenceEntryComment(mark Mark) []byte {
+	if parser.entryFoot.end > 0 && parser.entryFoot.dashEnd == mark {
+		return parser.takeSequenceEntryFoot()
+	}
+	if parser.comments_head == len(parser.comments) {
+		return nil
+	}
+	comment := &parser.comments[parser.comments_head]
+	if !comment.followsDash(mark) {
+		return nil
+	}
+
+	text := &comment.Line
+	if len(*text) == 0 {
+		if len(comment.Head) > 0 && len(comment.Foot) > 0 {
+			// A record with both fields has no unambiguous inline part.
+			return nil
+		}
+		text = &comment.Head
+		if len(comment.Foot) > 0 {
+			text = &comment.Foot
+		}
+	}
+	line, rest := splitSequenceEntryComment(*text)
+	*text = rest
+	if len(comment.Head) == 0 && len(comment.Line) == 0 && len(comment.Foot) == 0 {
+		*comment = Comment{}
+		parser.comments_head++
+	}
+	return line
+}
+
+func (comment *Comment) followsDash(mark Mark) bool {
+	return !comment.SyntheticPosition && mark.Line > 0 &&
+		comment.StartMark.Line == mark.Line &&
+		comment.StartMark.Column > mark.Column
+}
+
+func splitSequenceEntryComment(text []byte) (line, rest []byte) {
+	line, rest, _ = bytes.Cut(text, []byte{'\n'})
+	return line, bytes.TrimLeft(rest, "\n")
+}
+
+// Extract the first physical line of a foot that has already unfolded.
+// Keep the rest at its original place in the foot buffer.
+func (parser *Parser) takeSequenceEntryFoot() []byte {
+	start, end := parser.entryFoot.start, parser.entryFoot.end
+	parser.entryFoot = sequenceEntryFoot{}
+	foot := parser.FootComment
+	line, rest := splitSequenceEntryComment(foot[start:end])
+	line = bytes.Clone(line)
+	if len(rest) == 0 {
+		// Remove the separator adjoining the disappearing group.
+		if end < len(foot) {
+			end++
+		} else if start > 0 {
+			start--
+		}
+	}
+	offset := start + copy(foot[start:], rest)
+	offset += copy(foot[offset:], foot[end:])
+	parser.FootComment = foot[:offset]
+	return line
 }
 
 // Split stem comment from head comment.
@@ -1589,6 +1677,7 @@ func (parser *Parser) UnfoldComments(token *Token) {
 			if len(parser.FootComment) > 0 {
 				parser.FootComment = append(parser.FootComment, '\n')
 			}
+			parser.rememberSequenceEntryFoot(token, comment)
 			parser.FootComment = append(parser.FootComment, comment.Foot...)
 		}
 		if len(comment.Line) > 0 {
@@ -1599,6 +1688,28 @@ func (parser *Parser) UnfoldComments(token *Token) {
 		}
 		*comment = Comment{}
 		parser.comments_head++
+	}
+}
+
+// A foot can become due at the synthetic sequence start before its dash.
+func (parser *Parser) rememberSequenceEntryFoot(token *Token, comment *Comment) {
+	if token.Type == BLOCK_SEQUENCE_START_TOKEN &&
+		parser.tokens_head+1 < len(parser.tokens) {
+		token = &parser.tokens[parser.tokens_head+1]
+	}
+	if token.Type != BLOCK_ENTRY_TOKEN || token.SyntheticPosition ||
+		len(comment.Head) > 0 || len(comment.Line) > 0 ||
+		!comment.followsDash(token.EndMark) {
+		return
+	}
+	if parser.entryFoot.end > 0 && parser.entryFoot.dashEnd == token.EndMark {
+		return
+	}
+	start := len(parser.FootComment)
+	parser.entryFoot = sequenceEntryFoot{
+		dashEnd: token.EndMark,
+		start:   start,
+		end:     start + len(comment.Foot),
 	}
 }
 
@@ -1643,6 +1754,7 @@ func (parser *Parser) setEventComments(event *Event) {
 	parser.HeadComment = nil
 	parser.LineComment = nil
 	parser.FootComment = nil
+	parser.entryFoot = sequenceEntryFoot{}
 	parser.tail_comment = nil
 	parser.stem_comment = nil
 }
