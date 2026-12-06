@@ -549,12 +549,14 @@ func tokenContractToLibyaml(infos []*TokenInfo) ([]libyaml.Token, []libyaml.Comm
 				ScanMark: start, TokenMark: tokenMark,
 				StartMark: start, EndMark: end,
 				Head: []byte(info.Head), Line: []byte(info.Line), Foot: []byte(info.Foot),
+				SyntheticPosition: info.Pos == "",
 			})
 			continue
 		}
 		token := libyaml.Token{
 			Type: tokenTypes[info.Token], StartMark: start, EndMark: end,
 			Value: []byte(info.Value), Style: parseScalarStyle(info.Style),
+			SyntheticPosition: info.Pos == "",
 		}
 		switch info.Token {
 		case "STREAM-START":

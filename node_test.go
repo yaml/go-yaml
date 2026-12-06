@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"reflect"
 	"testing"
+	"testing/iotest"
 
 	"go.yaml.in/yaml/v4"
 	"go.yaml.in/yaml/v4/internal/libyaml"
@@ -647,6 +648,19 @@ func TestNodeFromYAML(t *testing.T) {
 		"node-test":      runNodeTestCase,
 		"node-roundtrip": runNodeRoundTripTestCase,
 	})
+}
+
+func TestOmittedEntryChunkedReader(t *testing.T) {
+	const source = "root:\n  items:\n    - #item\n    #post\nkey: v\n"
+	reader := iotest.OneByteReader(bytes.NewBufferString(source))
+	var doc yaml.Node
+	assert.NoError(t, yaml.NewDecoder(reader).Decode(&doc))
+
+	root := doc.Content[0]
+	items := root.Content[1].Content
+	assert.Equal(t, "", root.Content[0].FootComment)
+	assert.Equal(t, "#post", items[0].FootComment)
+	assert.Equal(t, "#item", items[1].Content[0].LineComment)
 }
 
 func TestNodeLoad(t *testing.T) {
