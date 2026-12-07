@@ -35,8 +35,10 @@ errors so output failures are not lost.
 Options are applied in order.
 Loading and dumping options affect only the relevant stages.
 Strict struct-field checking is off by default; duplicate-key checking is on.
-Each `Node.Load` starts with fresh defaults, independently of an outer loader.
-Inside custom hooks, pass options such as `WithKnownFields()` explicitly.
+`Node.Decode` applies only the `KnownFields` setting of the load that produced
+the node.
+`Node.Load` starts with fresh defaults, independently of an outer loader.
+Inside custom hooks, pass other options such as `WithUniqueKeys()` explicitly.
 
 ## Load Stack
 

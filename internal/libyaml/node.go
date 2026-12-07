@@ -204,13 +204,10 @@ type Node struct {
 	// Stream holds stream metadata (non-nil only when Kind == StreamNode).
 	Stream *Stream
 
-	// knownFields is set on nodes composed while KnownFields was enabled, so
-	// that [Node.Decode] can honor it in custom UnmarshalYAML methods.
-	//
-	// It must remain the last field and unexported: the leading fields have
-	// to stay a layout-compatible prefix for the v3 Node (see
-	// tryCallYAMLConstructor).
-	knownFields bool
+	// origin describes the load that composed the node, so that
+	// [Node.Decode] can honor its settings in custom UnmarshalYAML methods.
+	// It is nil for nodes composed with default settings.
+	origin *loadOrigin
 }
 
 // IsZero returns whether the node has all of its fields unset.
@@ -312,7 +309,9 @@ func (n *Node) SetString(s string) {
 // [yaml.Unmarshal]: https://pkg.go.dev/go.yaml.in/yaml/v4#Unmarshal
 func (n *Node) Decode(v any) (err error) {
 	d := NewConstructor(DefaultOptions)
-	d.KnownFields = n.knownFields
+	if n.origin != nil {
+		d.KnownFields = n.origin.KnownFields
+	}
 	defer handleErr(&err)
 	out := reflect.ValueOf(v)
 	if out.Kind() == reflect.Pointer && !out.IsNil() {
@@ -511,4 +510,25 @@ func isZero(v reflect.Value) bool {
 		return true
 	}
 	return false
+}
+
+// newLoadOrigin returns the origin for a load with the given options.
+func newLoadOrigin(opts *Options) *loadOrigin {
+	return loadOrigin{KnownFields: opts.KnownFields}.pointer()
+}
+
+// loadOrigin holds settings from the load that composed a node.
+type loadOrigin struct {
+	KnownFields bool
+}
+
+// pointer returns a pointer to a copy of o, or nil if o has only defaults.
+func (o loadOrigin) pointer() *loadOrigin {
+	if o == (loadOrigin{}) {
+		return nil
+	}
+	// Copy so that o stays on the stack
+	origin := new(loadOrigin)
+	*origin = o
+	return origin
 }

@@ -183,20 +183,34 @@ func TestComposerKnownFields(t *testing.T) {
 				}
 				c := tt.new(t, opts)
 				defer c.Destroy()
+				doc := c.Compose()
 				var walk func(n *Node)
 				count := 0
 				walk = func(n *Node) {
 					count++
-					if n.knownFields != known {
-						t.Errorf("node kind %v: knownFields = %v; want %v", n.Kind, n.knownFields, known)
+					if got := nodeKnownFields(n); got != known {
+						t.Errorf("node kind %v: known fields = %v; want %v", n.Kind, got, known)
+					}
+					if !known && n.origin != nil {
+						t.Errorf("node kind %v: default load has an origin", n.Kind)
+					}
+					if n.origin != doc.origin {
+						t.Errorf("node kind %v: origin differs within one load", n.Kind)
 					}
 					for _, child := range n.Content {
 						walk(child)
 					}
 				}
-				walk(c.Compose())
+				walk(doc)
 				if count < 5 {
 					t.Errorf("checked %d nodes; want at least 5", count)
+				}
+
+				// Loads must not share an origin.
+				c2 := tt.new(t, opts)
+				defer c2.Destroy()
+				if other := c2.Compose(); known && other.origin == doc.origin {
+					t.Error("origin is shared between loads")
 				}
 			})
 		}
@@ -227,19 +241,14 @@ func TestComposerSetLegacyKnownFields(t *testing.T) {
 			c := NewComposer(input, opts)
 			defer c.Destroy()
 
-			for i, enable := range tt.calls {
-				c.SetLegacyKnownFields(enable)
-				doc := c.Compose()
-				if doc == nil {
-					t.Fatalf("document %d: Compose returned nil", i)
-				}
+			check := func(i int, doc *Node) {
 				count := 0
 				var walk func(n *Node)
 				walk = func(n *Node) {
 					count++
-					if n.knownFields != enable {
-						t.Errorf("document %d, node kind %v: knownFields = %v; want %v",
-							i, n.Kind, n.knownFields, enable)
+					if got := nodeKnownFields(n); got != tt.calls[i] {
+						t.Errorf("document %d, node kind %v: known fields = %v; want %v",
+							i, n.Kind, got, tt.calls[i])
 					}
 					for _, child := range n.Content {
 						walk(child)
@@ -250,6 +259,34 @@ func TestComposerSetLegacyKnownFields(t *testing.T) {
 					t.Errorf("document %d: checked %d nodes; want at least 5", i, count)
 				}
 			}
+
+			var docs []*Node
+			for i, enable := range tt.calls {
+				c.SetLegacyKnownFields(enable)
+				doc := c.Compose()
+				if doc == nil {
+					t.Fatalf("document %d: Compose returned nil", i)
+				}
+				check(i, doc)
+				docs = append(docs, doc)
+			}
+			// Later calls must not change the marks of earlier documents.
+			for i, doc := range docs {
+				check(i, doc)
+			}
+			// Each call that sets an origin must create a new one.
+			for i, a := range docs {
+				for j, b := range docs[:i] {
+					if a.origin != nil && a.origin == b.origin {
+						t.Errorf("documents %d and %d share an origin", j, i)
+					}
+				}
+			}
 		})
 	}
+}
+
+// nodeKnownFields reports the KnownFields setting recorded on n.
+func nodeKnownFields(n *Node) bool {
+	return n.origin != nil && n.origin.KnownFields
 }
