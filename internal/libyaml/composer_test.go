@@ -191,11 +191,11 @@ func TestComposerKnownFields(t *testing.T) {
 					if got := nodeKnownFields(n); got != known {
 						t.Errorf("node kind %v: known fields = %v; want %v", n.Kind, got, known)
 					}
-					if !known && n.origin != nil {
-						t.Errorf("node kind %v: default load has an origin", n.Kind)
+					if !known && n.loaderOpts != nil {
+						t.Errorf("node kind %v: default load has loaderOpts", n.Kind)
 					}
-					if n.origin != doc.origin {
-						t.Errorf("node kind %v: origin differs within one load", n.Kind)
+					if n.loaderOpts != doc.loaderOpts {
+						t.Errorf("node kind %v: loaderOpts differ within one load", n.Kind)
 					}
 					for _, child := range n.Content {
 						walk(child)
@@ -206,11 +206,11 @@ func TestComposerKnownFields(t *testing.T) {
 					t.Errorf("checked %d nodes; want at least 5", count)
 				}
 
-				// Loads must not share an origin.
+				// Loads must not share loaderOpts.
 				c2 := tt.new(t, opts)
 				defer c2.Destroy()
-				if other := c2.Compose(); known && other.origin == doc.origin {
-					t.Error("origin is shared between loads")
+				if other := c2.Compose(); known && other.loaderOpts == doc.loaderOpts {
+					t.Error("loaderOpts are shared between loads")
 				}
 			})
 		}
@@ -274,11 +274,11 @@ func TestComposerSetLegacyKnownFields(t *testing.T) {
 			for i, doc := range docs {
 				check(i, doc)
 			}
-			// Each call that sets an origin must create a new one.
+			// Each call that sets loaderOpts must create new ones.
 			for i, a := range docs {
 				for j, b := range docs[:i] {
-					if a.origin != nil && a.origin == b.origin {
-						t.Errorf("documents %d and %d share an origin", j, i)
+					if a.loaderOpts != nil && a.loaderOpts == b.loaderOpts {
+						t.Errorf("documents %d and %d share loaderOpts", j, i)
 					}
 				}
 			}
@@ -288,5 +288,5 @@ func TestComposerSetLegacyKnownFields(t *testing.T) {
 
 // nodeKnownFields reports the KnownFields setting recorded on n.
 func nodeKnownFields(n *Node) bool {
-	return n.origin != nil && n.origin.KnownFields
+	return n.loaderOpts != nil && n.loaderOpts.KnownFields
 }

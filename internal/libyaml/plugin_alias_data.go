@@ -114,7 +114,7 @@ func (p *anchorPolicy) EndDocument() error {
 }
 
 func aliasDataServices(opts *Options) AliasDataServices {
-	origin := newLoadOrigin(opts)
+	lopts := newLoaderOpts(opts)
 	return AliasDataServices{
 		NewNode: func(value any) (node *Node, err error) {
 			defer handleErr(&err)
@@ -123,7 +123,7 @@ func aliasDataServices(opts *Options) AliasDataServices {
 				return nil, err
 			}
 			node = NewRepresenter(opts).Represent("", reflect.ValueOf(value))
-			return copyAliasDataNode(node, opts, origin)
+			return copyAliasDataNode(node, opts, lopts)
 		},
 		LoadFile: func(path string) (root *Node, err error) {
 			defer handleErr(&err)
@@ -155,7 +155,7 @@ func aliasDataServices(opts *Options) AliasDataServices {
 			if len(constructor.TypeErrors) > 0 {
 				return nil, &LoadErrors{Errors: constructor.TypeErrors}
 			}
-			return copyAliasDataNode(root, opts, origin)
+			return copyAliasDataNode(root, opts, lopts)
 		},
 		Environment: func() map[string]string {
 			values := map[string]string{}
@@ -262,7 +262,7 @@ func checkAliasDataValue(value reflect.Value, opts *Options,
 
 // copyAliasDataNode copies the complete graph, preserving alias edges while
 // rejecting cycles through Content. Resolve each node without following aliases.
-func copyAliasDataNode(root *Node, opts *Options, origin *loadOrigin) (*Node, error) {
+func copyAliasDataNode(root *Node, opts *Options, lopts *loaderOpts) (*Node, error) {
 	if root != nil && root.Kind == DocumentNode && len(root.Content) == 1 {
 		root = root.Content[0]
 	}
@@ -297,7 +297,7 @@ func copyAliasDataNode(root *Node, opts *Options, origin *loadOrigin) (*Node, er
 			}
 		}
 		copied := *node
-		copied.origin = origin
+		copied.loaderOpts = lopts
 		copied.Content = nil
 		copied.Alias = nil
 		copies[node] = &copied

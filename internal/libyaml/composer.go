@@ -21,7 +21,7 @@ type Composer struct {
 	event        Event
 	doc          *Node
 	aliasData    AliasDataContext
-	loadOrigin   *loadOrigin
+	loaderOpts   *loaderOpts
 	doneInit     bool
 	Textless     bool
 	streamNodes  bool     // enable stream node emission
@@ -65,7 +65,7 @@ func (c *Composer) configureInput(r io.Reader) {
 		c.Parser.depthCheck = c.opts.DepthCheck
 		c.Parser.formatError = c.opts.FormatLoadError
 		c.Parser.indentConfig = c.opts.IndentConfig
-		c.loadOrigin = newLoadOrigin(c.opts)
+		c.loaderOpts = newLoaderOpts(c.opts)
 	}
 }
 
@@ -78,7 +78,7 @@ func NewComposerFromEvents(events []Event, opts *Options) *Composer {
 	}
 	c.Parser.SetInputEvents(events)
 	if opts != nil {
-		c.loadOrigin = newLoadOrigin(opts)
+		c.loaderOpts = newLoaderOpts(opts)
 		c.Parser.depthCheck = opts.DepthCheck
 		c.Parser.formatError = opts.FormatLoadError
 	}
@@ -165,11 +165,11 @@ func (c *Composer) node(kind Kind, tag, value string) *Node {
 	// Note: Nodes without explicit tags are left with empty tags.
 	// Tag defaulting happens in a separate stage via Resolver.
 	n := &Node{
-		Kind:   kind,
-		Tag:    tag,
-		Value:  value,
-		Style:  style,
-		origin: c.loadOrigin,
+		Kind:       kind,
+		Tag:        tag,
+		Value:      value,
+		Style:      style,
+		loaderOpts: c.loaderOpts,
 	}
 	if !c.Textless {
 		n.Line = c.event.StartMark.Line
@@ -393,12 +393,12 @@ func (c *Composer) SetStreamNodes(enable bool) {
 // This method is only provided for the legacy Decoder API, which can change
 // the setting after the composer was created.
 func (c *Composer) SetLegacyKnownFields(enable bool) {
-	var o loadOrigin
-	if c.loadOrigin != nil {
-		o = *c.loadOrigin
+	var o loaderOpts
+	if c.loaderOpts != nil {
+		o = *c.loaderOpts
 	}
 	o.KnownFields = enable
-	c.loadOrigin = o.pointer()
+	c.loaderOpts = o.pointer()
 }
 
 // expect consumes an event from the event stream and
