@@ -498,7 +498,7 @@ func (emitter *Emitter) emitDocumentStart(event *Event, first bool) error {
 				if err := emitter.writeTagHandle(tag_directive.handle); err != nil {
 					return err
 				}
-				if err := emitter.writeTagContent(tag_directive.prefix, true); err != nil {
+				if err := emitter.writeTagContent(tag_directive.prefix, true, true); err != nil {
 					return err
 				}
 				if err := emitter.writeIndent(); err != nil {
@@ -1183,7 +1183,7 @@ func (emitter *Emitter) processTag() error {
 			return err
 		}
 		if len(emitter.tag_data.suffix) > 0 {
-			if err := emitter.writeTagContent(emitter.tag_data.suffix, false); err != nil {
+			if err := emitter.writeTagContent(emitter.tag_data.suffix, false, false); err != nil {
 				return err
 			}
 		}
@@ -1192,7 +1192,7 @@ func (emitter *Emitter) processTag() error {
 		if err := emitter.writeIndicator([]byte("!<"), true, false, false); err != nil {
 			return err
 		}
-		if err := emitter.writeTagContent(emitter.tag_data.suffix, false); err != nil {
+		if err := emitter.writeTagContent(emitter.tag_data.suffix, false, true); err != nil {
 			return err
 		}
 		if err := emitter.writeIndicator([]byte{'>'}, false, false, false); err != nil {
@@ -1385,8 +1385,18 @@ func (emitter *Emitter) analyzeTag(tag []byte) error {
 	for i := 0; i < len(emitter.tag_directives); i++ {
 		tag_directive := &emitter.tag_directives[i]
 		if bytes.HasPrefix(tag, tag_directive.prefix) {
+			suffix := tag[len(tag_directive.prefix):]
+			if len(suffix) == 0 && !(bytes.Equal(tag, []byte("!")) && bytes.Equal(tag_directive.handle, []byte("!"))) {
+				// An empty suffix would be written as just the
+				// handle (e.g. "!e! "), which does not scan back
+				// to the same tag. Skip this directive so the
+				// default "!" handle may match instead, or fall
+				// back to the verbatim form, which can represent
+				// any tag.
+				continue
+			}
 			emitter.tag_data.handle = tag_directive.handle
-			emitter.tag_data.suffix = tag[len(tag_directive.prefix):]
+			emitter.tag_data.suffix = suffix
 			return nil
 		}
 	}
@@ -1771,8 +1781,12 @@ func (emitter *Emitter) writeTagHandle(value []byte) error {
 }
 
 // writeTagContent writes a tag URI to the output, URL-encoding special
-// characters as needed.
-func (emitter *Emitter) writeTagContent(value []byte, need_whitespace bool) error {
+// characters as needed. When verbatim is false, the flow indicators ',',
+// '[' and ']' are also percent-encoded: they are not allowed in a
+// shorthand tag, so writing them raw would produce output that does not
+// scan back. They are written raw for verbatim tags and tag directive
+// prefixes, where the scanner allows them.
+func (emitter *Emitter) writeTagContent(value []byte, need_whitespace bool, verbatim bool) error {
 	if need_whitespace && !emitter.whitespace {
 		if err := emitter.put(' '); err != nil {
 			return err
@@ -1781,9 +1795,11 @@ func (emitter *Emitter) writeTagContent(value []byte, need_whitespace bool) erro
 	for i := 0; i < len(value); {
 		var must_write bool
 		switch value[i] {
-		case ';', '/', '?', ':', '@', '&', '=', '+', '$', ',',
-			'_', '.', '~', '*', '\'', '(', ')', '[', ']':
+		case ';', '/', '?', ':', '@', '&', '=', '+', '$',
+			'_', '.', '~', '*', '\'', '(', ')':
 			must_write = true
+		case ',', '[', ']':
+			must_write = verbatim
 		default:
 			must_write = isAlpha(value, i)
 		}

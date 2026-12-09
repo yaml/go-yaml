@@ -2903,6 +2903,24 @@ func TestNodeScalarStyleFallback(t *testing.T) {
 	}
 }
 
+// A tag decoded from input keeps round-tripping through Marshal,
+// including one expanded from a %TAG directive with a comma. This cannot
+// be expressed in testdata/node.yaml: the node-test encode check requires
+// the input to equal the re-encoded output, but encoding a node drops the
+// %TAG directive, so the input and the output necessarily differ.
+// See https://github.com/yaml/go-yaml/issues/519
+func TestMarshalTagDecodedFromDirectiveRoundTrip(t *testing.T) {
+	var doc yaml.Node
+	assert.NoError(t, yaml.Unmarshal(
+		[]byte("%TAG !e! !,0\n---\n!e!a x\n"), &doc))
+	out, err := yaml.Marshal(doc.Content[0])
+	assert.NoError(t, err)
+	assert.Equal(t, "!%2C0a x\n", string(out))
+	var back yaml.Node
+	assert.NoError(t, yaml.Unmarshal(out, &back))
+	assert.Equal(t, "!,0a", back.Content[0].Tag)
+}
+
 // The reproducer of https://github.com/yaml/go-yaml/issues/399: a multiline
 // scalar inside a block sequence item must round-trip. The emitter once
 // computed the indentation indicator from BestIndent, which does not match
