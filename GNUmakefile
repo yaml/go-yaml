@@ -4,7 +4,7 @@
 # Auto-install https://github.com/makeplus/makes at specific commit:
 MAKES := .cache/makes
 MAKES-LOCAL := .cache/local
-MAKES-COMMIT ?= a5085e7f78210be125307728e8cd5665f383c9ad
+MAKES-COMMIT ?= c9def152d852b73854f98c58829061167e3f9d1b
 $(shell [ -d $(MAKES) ] || ( \
   git clone -q https://github.com/makeplus/makes $(MAKES) && \
   git -C $(MAKES) reset -q --hard $(MAKES-COMMIT)))
