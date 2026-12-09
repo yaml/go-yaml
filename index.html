@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>go-yaml CLI</title>
-  <link rel="stylesheet" href="./app.css?v=542eb57ef39016cbdc0c">
-  <link rel="stylesheet" href="./style.css?v=542eb57ef39016cbdc0c">
+  <link rel="stylesheet" href="./app.css?v=a88fe760360494c7f51b">
+  <link rel="stylesheet" href="./style.css?v=a88fe760360494c7f51b">
 </head>
 <body>
   <header>
@@ -25,7 +25,7 @@
     <div class="help-content" tabindex="0" aria-label="CLI guide contents">
       <p>This is the browser version of the go-yaml CLI, a tool for exploring
         how YAML is read and written. It brings the CLI's interactive interface
-        into a web page: edit one input and compare up to six independently
+        into a web page: edit one input and compare independently
         configured outputs. Processing happens in your browser; your YAML is
         not sent to a processing server.</p>
 
@@ -68,7 +68,7 @@ make cli
         activates a control. <kbd>Escape</kbd> closes a menu or side pane.
         Scroll with the mouse wheel or <kbd>Page Up</kbd>/<kbd>Page Down</kbd>.</p>
       <p>Focus panes with <kbd>Ctrl-P</kbd>, followed by the pane number:
-        0 for INPUT, or 1 through 6 for an existing OUTPUT pane.</p>
+        0 for INPUT, or the matching digit for an OUTPUT pane.</p>
       <p>At portrait phone widths, INPUT sits above the selected output. Use the output title dropdown
         to switch between configured outputs. In phone landscape view, the two
         panes sit side by side. Help and Options
@@ -138,7 +138,7 @@ make cli
         <dt>Ctrl-V</dt><dd>Paste</dd>
         <dt>Ctrl-X</dt><dd>Toggle maximized pane</dd>
         <dt>Ctrl-P, then 0</dt><dd>Focus INPUT</dd>
-        <dt>Ctrl-P, then 1–6</dt><dd>Focus the matching OUTPUT pane</dd>
+        <dt>Ctrl-P, then a digit</dt><dd>Focus the matching OUTPUT pane</dd>
       </dl>
       <p>The browser Help icon opens this guide. <kbd>Ctrl-H</kbd> continues to
         open the smaller help pane inside the terminal.</p>
@@ -175,7 +175,7 @@ make cli
       if (status) status.textContent = 'Unable to start CLI: ' + String(event.reason);
     });
   </script>
-  <script src="./wasm_exec.js?v=542eb57ef39016cbdc0c"></script>
-  <script type="module" src="./app.js?v=542eb57ef39016cbdc0c"></script>
+  <script src="./wasm_exec.js?v=a88fe760360494c7f51b"></script>
+  <script type="module" src="./app.js?v=a88fe760360494c7f51b"></script>
 </body>
 </html>
