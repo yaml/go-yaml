@@ -165,11 +165,12 @@ func resolve(tag string, in string, formatter func(*LoadError) string) (rtag str
 			plain := strings.ReplaceAll(in, "_", "")
 			intv, err := strconv.ParseInt(plain, 0, 64)
 			if err == nil {
-				if intv == int64(int(intv)) {
+				// Use int when the value fits on this platform,
+				// otherwise keep the int64 result.
+				if intv >= math.MinInt && intv <= math.MaxInt {
 					return intTag, int(intv)
-				} else {
-					return intTag, intv
 				}
+				return intTag, intv
 			}
 			uintv, err := strconv.ParseUint(strings.TrimPrefix(plain, "+"), 0, 64)
 			if err == nil {
