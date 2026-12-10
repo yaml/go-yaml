@@ -40,8 +40,6 @@ TestYAMLSuite/QLJ7/LoadTest
 TestYAMLSuite/RTP8/EventComparisonTest
 TestYAMLSuite/RTP8/LoadTest
 TestYAMLSuite/RZP5/LoadTest
-TestYAMLSuite/S98Z/EventComparisonTest
-TestYAMLSuite/S98Z/LoadTest
 TestYAMLSuite/SBG9/LoadTest
 TestYAMLSuite/UGM3/JSONComparisonTest
 TestYAMLSuite/UGM3/MarshalTest

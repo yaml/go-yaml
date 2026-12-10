@@ -1915,6 +1915,35 @@ func (parser *Parser) scanBlockScalarBreaks(indent *int, breaks *[]byte, start_m
 		*end_mark = parser.mark
 	}
 
+	// When the indentation is auto-detected, the first non-empty line sets
+	// it, and no leading empty line may have more spaces than that line.
+	// A line indented no more than the parent node, or a document marker,
+	// ends the scalar instead and is not checked.
+	if *indent == 0 && parser.mark.Column < max_indent &&
+		parser.mark.Column > parser.indent &&
+		!isZeroChar(parser.buffer, parser.buffer_pos) {
+		if parser.unread < 4 {
+			if err := parser.updateBuffer(4); err != nil {
+				return err
+			}
+		}
+		marker := parser.mark.Column == 1 &&
+			((parser.buffer[parser.buffer_pos+0] == '-' &&
+				parser.buffer[parser.buffer_pos+1] == '-' &&
+				parser.buffer[parser.buffer_pos+2] == '-') ||
+				(parser.buffer[parser.buffer_pos+0] == '.' &&
+					parser.buffer[parser.buffer_pos+1] == '.' &&
+					parser.buffer[parser.buffer_pos+2] == '.')) &&
+			isBlankOrZero(parser.buffer, parser.buffer_pos+3)
+		if !marker {
+			return parser.formatScannerErrorContext(
+				"while scanning a block scalar", start_mark,
+				"found a leading empty line with more spaces "+
+					"than the first non-empty line",
+				parser.mark)
+		}
+	}
+
 	// Count a final space-only line, including one shorter than the indent.
 	// An unterminated header and EOF immediately after a break add no line.
 	if isZeroChar(parser.buffer, parser.buffer_pos) &&
