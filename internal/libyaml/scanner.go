@@ -713,16 +713,29 @@ func isBlank(b []byte, i int) bool {
 
 // Check if the character at the specified position is a line break.
 func isLineBreak(b []byte, i int) bool {
-	return (b[i] == '\r' || // CR (#xD)
-		b[i] == '\n' || // LF (#xA)
-		b[i] == 0xC2 && b[i+1] == 0x85 || // NEL (#x85)
-		b[i] == 0xE2 && b[i+1] == 0x80 && b[i+2] == 0xA8 || // LS (#x2028)
-		b[i] == 0xE2 && b[i+1] == 0x80 && b[i+2] == 0xA9) // PS (#x2029)
+	c0 := b[i]
+	if c0 == '\r' || c0 == '\n' {
+		return true
+	}
+	if i+1 >= len(b) {
+		return false
+	}
+	c1 := b[i+1]
+	if c0 == 0xC2 && c1 == 0x85 {
+		// Next Line (NEL) (#x85)
+		return true
+	}
+	if i+2 >= len(b) {
+		return false
+	}
+	c2 := b[i+2]
+	// LS (#x2028) and PS (#x2029)
+	return c0 == 0xE2 && c1 == 0x80 && (c2 == 0xA8 || c2 == 0xA9)
 }
 
 // isCRLF checks if the position contains a CR LF sequence.
 func isCRLF(b []byte, i int) bool {
-	return b[i] == '\r' && b[i+1] == '\n'
+	return b[i] == '\r' && i+1 < len(b) && b[i+1] == '\n'
 }
 
 // Check if the character is a line break or NUL.
