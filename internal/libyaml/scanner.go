@@ -727,46 +727,17 @@ func isCRLF(b []byte, i int) bool {
 
 // Check if the character is a line break or NUL.
 func isBreakOrZero(b []byte, i int) bool {
-	// return isLineBreak(b, i) || isZeroChar(b, i)
-	return (
-	// isBreak:
-	b[i] == '\r' || // CR (#xD)
-		b[i] == '\n' || // LF (#xA)
-		b[i] == 0xC2 && b[i+1] == 0x85 || // NEL (#x85)
-		b[i] == 0xE2 && b[i+1] == 0x80 && b[i+2] == 0xA8 || // LS (#x2028)
-		b[i] == 0xE2 && b[i+1] == 0x80 && b[i+2] == 0xA9 || // PS (#x2029)
-		// isZeroChar:
-		b[i] == 0)
+	return isLineBreak(b, i) || isZeroChar(b, i)
 }
 
 // Check if the character is a line break, space, or NUL.
 func isSpaceOrZero(b []byte, i int) bool {
-	// return isSpace(b, i) || isBreakOrZero(b, i)
-	return (
-	// isSpace:
-	b[i] == ' ' ||
-		// isBreakOrZero:
-		b[i] == '\r' || // CR (#xD)
-		b[i] == '\n' || // LF (#xA)
-		b[i] == 0xC2 && b[i+1] == 0x85 || // NEL (#x85)
-		b[i] == 0xE2 && b[i+1] == 0x80 && b[i+2] == 0xA8 || // LS (#x2028)
-		b[i] == 0xE2 && b[i+1] == 0x80 && b[i+2] == 0xA9 || // PS (#x2029)
-		b[i] == 0)
+	return isSpace(b, i) || isBreakOrZero(b, i)
 }
 
 // Check if the character is a line break, space, tab, or NUL.
 func isBlankOrZero(b []byte, i int) bool {
-	// return isBlank(b, i) || isBreakOrZero(b, i)
-	return (
-	// isBlank:
-	b[i] == ' ' || b[i] == '\t' ||
-		// isBreakOrZero:
-		b[i] == '\r' || // CR (#xD)
-		b[i] == '\n' || // LF (#xA)
-		b[i] == 0xC2 && b[i+1] == 0x85 || // NEL (#x85)
-		b[i] == 0xE2 && b[i+1] == 0x80 && b[i+2] == 0xA8 || // LS (#x2028)
-		b[i] == 0xE2 && b[i+1] == 0x80 && b[i+2] == 0xA9 || // PS (#x2029)
-		b[i] == 0)
+	return isBlank(b, i) || isBreakOrZero(b, i)
 }
 
 func isEndOfScalarInFlowContentChar(b []byte, i int) bool {
