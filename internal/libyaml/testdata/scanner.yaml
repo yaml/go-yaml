@@ -741,6 +741,97 @@
     data: [0xC2, 0xA0]
 
 - char-predicate:
+    name: Is printable - below printable 2-byte range
+    func: isPrintable
+    data: [0xC2, 0x9F]
+    want: false
+
+- char-predicate:
+    name: Is printable - terminal 2-byte UTF-8 character
+    func: isPrintable
+    data: [0xC3, 0xA9] # U+00E9, é
+
+- char-predicate:
+    name: Is printable - final 2-byte UTF-8 lead range
+    func: isPrintable
+    data: [0xDF, 0xBF] # U+07FF
+
+- char-predicate:
+    name: Is printable - truncated 2-byte UTF-8 character
+    func: isPrintable
+    data: [0xC3]
+    want: false
+
+- char-predicate:
+    name: Is printable - invalid 2-byte continuation
+    func: isPrintable
+    data: [0xC3, 0xFF, 0x20]
+    want: false
+
+- char-predicate:
+    name: Is printable - terminal 3-byte UTF-8 character
+    func: isPrintable
+    data: [0xE2, 0x82, 0xAC] # U+20AC, euro sign
+
+- char-predicate:
+    name: Is printable - lower 3-byte UTF-8 boundary
+    func: isPrintable
+    data: [0xE0, 0xA0, 0x80] # U+0800
+
+- char-predicate:
+    name: Is printable - below printable 3-byte range
+    func: isPrintable
+    data: [0xE0, 0x9F, 0xBF]
+    want: false
+
+- char-predicate:
+    name: Is printable - before surrogate range
+    func: isPrintable
+    data: [0xED, 0x9F, 0xBF] # U+D7FF
+
+- char-predicate:
+    name: Is printable - surrogate range
+    func: isPrintable
+    data: [0xED, 0xA0, 0x80] # U+D800
+    want: false
+
+- char-predicate:
+    name: Is printable - truncated 3-byte UTF-8 character
+    func: isPrintable
+    data: [0xE2, 0x82]
+    want: false
+
+- char-predicate:
+    name: Is printable - truncated 4-byte UTF-8 character
+    func: isPrintable
+    data: [0xF0]
+    want: false
+
+- char-predicate:
+    name: Is printable - invalid 3-byte continuation
+    func: isPrintable
+    data: [0xE2, 0xFF, 0xAC]
+    want: false
+
+- char-predicate:
+    name: Is printable - BOM character
+    func: isPrintable
+    data: [0xEF, 0xBB, 0xBF]
+    want: false
+
+- char-predicate:
+    name: Is printable - non-character U+FFFE
+    func: isPrintable
+    data: [0xEF, 0xBF, 0xBE]
+    want: false
+
+- char-predicate:
+    name: Is printable - non-character U+FFFF
+    func: isPrintable
+    data: [0xEF, 0xBF, 0xBF]
+    want: false
+
+- char-predicate:
     name: Is printable - null
     func: isPrintable
     data: [0x00]
