@@ -747,8 +747,11 @@ func isEndOfScalarInFlowContentChar(b []byte, i int) bool {
 		return true
 	// ": ", ":,", ":]" and ":}"
 	case ':':
-		return b[i+1] == ' ' || b[i+1] == ',' ||
-			b[i+1] == ']' || b[i+1] == '}'
+		if i+1 >= len(b) {
+			return false
+		}
+		nextChar := b[i+1]
+		return nextChar == ' ' || nextChar == ',' || nextChar == ']' || nextChar == '}'
 	default:
 		return false
 	}

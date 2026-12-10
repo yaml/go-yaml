@@ -1166,6 +1166,24 @@
     data: a
     want: false
 
+# isEndOfScalarInFlowContentChar tests
+- char-predicate:
+    name: Is end of flow scalar - colon at end of input
+    func: isEndOfScalarInFlowContentChar
+    data: ':'
+    want: false
+
+- char-predicate:
+    name: Is end of flow scalar - colon followed by NUL
+    func: isEndOfScalarInFlowContentChar
+    data: [0x3A, 0x00]
+    want: false
+
+- char-predicate:
+    name: Is end of flow scalar - colon followed by space
+    func: isEndOfScalarInFlowContentChar
+    data: ': '
+
 # Converter functions - asDigit tests
 - char-convert:
     name: As digit - zero
