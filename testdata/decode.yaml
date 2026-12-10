@@ -31,6 +31,33 @@
 #   during test execution.
 
 - decode:
+    name: null scalars and aliases keep positions in a string slice
+    yaml: '[before, &empty null, after, ~, *empty]'
+    type: '[]string'
+    want: [before, '', after, '', '']
+
+- decode:
+    name: omitted values keep positions in a string slice
+    yaml: |
+      -
+      - second
+      -
+    type: '[]string'
+    want: ['', second, '']
+
+- decode:
+    name: null scalars keep positions in an integer slice
+    yaml: '[1, null, 2, ~]'
+    type: '[]int'
+    want: [1, 0, 2, 0]
+
+- decode:
+    name: a null-tagged collection with a type error is skipped
+    yaml: '[before, !!null [bad], after]'
+    type: '[]string'
+    want: [before, after]
+
+- decode:
     name: string value in map[string]string
     yaml: 'v: hi'
     type: map[string]string
