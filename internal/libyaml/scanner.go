@@ -655,6 +655,24 @@ func isPrintable(b []byte, i int) bool {
 			!(c1 == 0xBB && c2 == 0xBF) && // U+FEFF
 			!(c1 == 0xBF && (c2 == 0xBE || c2 == 0xBF)) // U+FFFE/U+FFFF
 	}
+	if c0 < 0xF0 || c0 > 0xF4 || i+3 >= len(b) {
+		return false
+	}
+	c3 := b[i+3]
+	if !isContinuation(c1) || !isContinuation(c2) || !isContinuation(c3) {
+		return false
+	}
+	switch {
+	case c0 == 0xF0:
+		// #x10000 <= . <= #x3FFFF
+		return c1 >= 0x90 && c1 <= 0xBF
+	case c0 <= 0xF3:
+		// #x40000 <= . <= #xFFFFF
+		return true
+	case c0 == 0xF4:
+		// #x100000 <= . <= #x10FFFF
+		return c1 >= 0x80 && c1 <= 0x8F
+	}
 	return false
 }
 
