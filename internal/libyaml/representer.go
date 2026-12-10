@@ -58,8 +58,9 @@ func (r *Representer) Represent(tag string, in reflect.Value) *Node {
 		node, _ = in.Interface().(*Node)
 	}
 	if node != nil && node.Kind == DocumentNode {
-		// Already a document node, return as-is
-		return node
+		// Already a document node. Copy it so that the later Desolver
+		// stage does not mutate the caller's tree.
+		return cloneNodeTree(node)
 	} else {
 		// Wrap the represented value in a document node
 		contentNode := r.represent(tag, in)
@@ -426,8 +427,34 @@ func (r *Representer) nilv() *Node {
 
 // nodev returns a node value as-is without conversion.
 func (r *Representer) nodev(in reflect.Value) *Node {
-	// Return the node as-is - no conversion needed
-	return in.Interface().(*Node)
+	// Copy the node so that later stages do not mutate the caller's tree.
+	return cloneNodeTree(in.Interface().(*Node))
+}
+
+// cloneNodeTree returns a copy of the Content tree rooted at n.
+// Nodes reachable more than once are copied once, so shared subtrees stay
+// shared and cyclic Content graphs do not recurse forever. Alias targets are
+// shared, not copied, because the dump pipeline does not modify them.
+func cloneNodeTree(n *Node) *Node {
+	return cloneNodeTreeWith(n, map[*Node]*Node{})
+}
+
+func cloneNodeTreeWith(n *Node, copies map[*Node]*Node) *Node {
+	if n == nil {
+		return nil
+	}
+	if c, ok := copies[n]; ok {
+		return c
+	}
+	c := *n
+	copies[n] = &c
+	if n.Content != nil {
+		c.Content = make([]*Node, len(n.Content))
+		for i, child := range n.Content {
+			c.Content[i] = cloneNodeTreeWith(child, copies)
+		}
+	}
+	return &c
 }
 
 // Len returns the number of keys in the list.
