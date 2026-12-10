@@ -6,6 +6,8 @@
 package libyaml
 
 import (
+	"math"
+	"strconv"
 	"testing"
 )
 
@@ -110,4 +112,45 @@ func TestResolver(t *testing.T) {
 			}
 		},
 	})
+}
+
+func TestResolveIntRange(t *testing.T) {
+	// Values that fit in int resolve to int; wider values stay int64.
+	fitsInt := func(v int64) bool {
+		return v >= math.MinInt && v <= math.MaxInt
+	}
+	tests := []struct {
+		in   string
+		want int64
+	}{
+		{"123", 123},
+		{"-42", -42},
+		{"2147483647", math.MaxInt32},
+		{"-2147483648", math.MinInt32},
+		{"2147483648", math.MaxInt32 + 1},
+		{"-2147483649", math.MinInt32 - 1},
+		{"9223372036854775807", math.MaxInt64},
+		{"-9223372036854775808", math.MinInt64},
+	}
+	for _, tt := range tests {
+		t.Run(tt.in, func(t *testing.T) {
+			tag, out := resolve("", tt.in, nil)
+			if tag != intTag {
+				t.Fatalf("got tag %q; want %q", tag, intTag)
+			}
+			if fitsInt(tt.want) {
+				got, ok := out.(int)
+				if !ok || int64(got) != tt.want {
+					t.Fatalf("got %T(%v); want int(%d) with %d-bit int",
+						out, out, tt.want, strconv.IntSize)
+				}
+				return
+			}
+			got, ok := out.(int64)
+			if !ok || got != tt.want {
+				t.Fatalf("got %T(%v); want int64(%d) with %d-bit int",
+					out, out, tt.want, strconv.IntSize)
+			}
+		})
+	}
 }
