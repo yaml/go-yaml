@@ -1960,7 +1960,7 @@ func (emitter *Emitter) writeDoubleQuotedScalar(value []byte, allow_breaks bool)
 
 	for i := 0; i < len(value); {
 		if !isPrintable(value, i) || (!emitter.unicode && !isASCII(value, i)) ||
-			isBOM(value, i) || isLineBreak(value, i) ||
+			isLineBreak(value, i) ||
 			value[i] == '"' || value[i] == '\\' {
 
 			octet := value[i]

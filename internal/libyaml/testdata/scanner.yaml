@@ -954,9 +954,45 @@
     data: [0xEF, 0xBB, 0xBF]
 
 - char-predicate:
+    name: Is BOM - a quoted UTF-8 BOM
+    func: isBOM
+    index: 1
+    data: [0x22, 0xEF, 0xBB, 0xBF, 0x22]
+
+- char-predicate:
+    name: Is BOM - invalid UTF-8 sequence starting with 0xEF (like BOM)
+    func: isBOM
+    data: [0xEF, 0xBB] # should have been 0xEF 0xBB 0xBF
+    want: false
+
+- char-predicate:
+    name: Is BOM - a quoted incomplete UTF-8 BOM
+    func: isBOM
+    index: 1
+    data: [0x22, 0xEF, 0xBB, 0x22]
+    want: false
+
+- char-predicate:
+    name: Is BOM - Unicode representation of BOM
+    func: isBOM
+    data: "\uFEFF"
+
+- char-predicate:
+    name: Is BOM - UTF-8 BOM in quotes
+    func: isBOM
+    index: 1
+    data: "\"\uFEFF\""
+
+- char-predicate:
     name: Is BOM - regular text
     func: isBOM
     data: abc
+    want: false
+
+- char-predicate:
+    name: Is BOM - empty data
+    func: isBOM
+    data: []
     want: false
 
 # isSpace tests
