@@ -200,6 +200,8 @@ func runCharPredicateTest(t *testing.T, tc TestCase) {
 		got = isBlankOrZero(input, index)
 	case "isDocumentIndicator":
 		got = isDocumentIndicator(input, index)
+	case "isEndOfScalarInFlowContentChar":
+		got = isEndOfScalarInFlowContentChar(input, index)
 	default:
 		t.Fatalf("unknown function: %s", tc.Function)
 	}
