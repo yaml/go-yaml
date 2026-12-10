@@ -286,3 +286,13 @@
     name: Tab indenting a block sequence after an omitted key's colon
     yaml: ":\t- a"
     want: 'yaml: line 1: found a tab character where an indentation space is expected'
+
+- unmarshal-error:
+    name: Leading empty line longer than the first line of a block scalar
+    yaml: "a: |\n    \n  text\n"
+    want: 'yaml: line 3: found a leading empty line with more spaces than the first non-empty line'
+
+- unmarshal-error:
+    name: Leading empty line longer than a comment-like first line of a folded scalar
+    yaml: "a: >\n    \n # comment\nb: 1\n"
+    want: 'yaml: line 3: found a leading empty line with more spaces than the first non-empty line'
