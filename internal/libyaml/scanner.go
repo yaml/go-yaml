@@ -683,6 +683,15 @@ func isZeroChar(b []byte, i int) bool {
 
 // Check if the beginning of the buffer is a BOM.
 func isBOM(b []byte, i int) bool {
+	if i != 0 {
+		// At a nonzero offset, these bytes represent the U+FEFF character
+		// within the input rather than the input's BOM.
+		return false
+	}
+	if len(b) < 3 {
+		// BOM cannot be present if there are less than 3 bytes.
+		return false
+	}
 	return b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF
 }
 
