@@ -4,7 +4,7 @@
 // Parser wrapper for CLI YAML token/event processing. Provides a simplified
 // interface for the command-line tool to access internal parser functionality.
 
-package main
+package processor
 
 import (
 	"errors"

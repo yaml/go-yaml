@@ -126,3 +126,16 @@ func TestRegistryPreservesPluginNames(t *testing.T) {
 		}
 	}
 }
+
+func TestRegistrationSnapshot(t *testing.T) {
+	factory := func(map[string]any) (any, error) { return nil, nil }
+	r := NewRegistry(Registration{API: "z", Name: "custom", Version: "v1.2.3", Default: true, Factory: factory}, Registration{API: "a", Name: "a", Factory: factory})
+	got := r.Registrations()
+	if len(got) != 2 || got[0].API != "a" || !got[0].Default || got[1].Version != "1.2.3" || !got[1].Default {
+		t.Fatalf("unexpected snapshot: %+v", got)
+	}
+	got[0].Name = "changed"
+	if r.Registrations()[0].Name != "a" {
+		t.Fatal("snapshot mutated registry")
+	}
+}

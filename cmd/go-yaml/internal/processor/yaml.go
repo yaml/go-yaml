@@ -1,34 +1,33 @@
 // Copyright 2025 The go-yaml Project Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-// Package main provides YAML formatting utilities for the go-yaml tool.
+// Package processor provides YAML formatting utilities for the go-yaml tool.
 
-package main
+package processor
 
 import (
 	"bytes"
 	"fmt"
 	"io"
-	"os"
 	"reflect"
 
 	"go.yaml.in/yaml/v4"
 )
 
 // ProcessYAML reads YAML from reader and outputs formatted YAML
-func ProcessYAML(destinationType reflect.Type, reader io.Reader, preserve, unmarshalMode, decodeMode, marshalMode, encodeMode bool, opts []yaml.Option) error {
+func ProcessYAML(outputWriter io.Writer, destinationType reflect.Type, reader io.Reader, preserve, unmarshalMode, decodeMode, marshalMode, encodeMode bool, opts []yaml.Option) error {
 	if unmarshalMode {
-		return processYAMLUnmarshal(destinationType, reader, preserve, marshalMode)
+		return processYAMLUnmarshal(outputWriter, destinationType, reader, preserve, marshalMode)
 	}
 	if decodeMode {
-		return processYAMLDecode(destinationType, reader, preserve, encodeMode, nil) // Decode API doesn't support options
+		return processYAMLDecode(outputWriter, destinationType, reader, preserve, encodeMode, nil) // Decode API doesn't support options
 	}
 	// Default: use Load API with options
-	return processYAMLLoad(destinationType, reader, preserve, marshalMode, encodeMode, opts)
+	return processYAMLLoad(outputWriter, destinationType, reader, preserve, marshalMode, encodeMode, opts)
 }
 
 // processYAMLLoad uses Loader.Load for YAML processing with options
-func processYAMLLoad(destinationType reflect.Type, reader io.Reader, preserve, marshal, encode bool, opts []yaml.Option) error {
+func processYAMLLoad(outputWriter io.Writer, destinationType reflect.Type, reader io.Reader, preserve, marshal, encode bool, opts []yaml.Option) error {
 	if preserve {
 		// Preserve comments and styles by using yaml.Node
 		loader, err := yaml.NewLoader(reader, opts...)
@@ -39,7 +38,7 @@ func processYAMLLoad(destinationType reflect.Type, reader io.Reader, preserve, m
 		// For Dumper mode, create a single Dumper for all documents
 		var dumper *yaml.Dumper
 		if !marshal && !encode {
-			dumper, err = yaml.NewDumper(os.Stdout, opts...)
+			dumper, err = yaml.NewDumper(outputWriter, opts...)
 			if err != nil {
 				return fmt.Errorf("failed to create dumper: %w", err)
 			}
@@ -72,7 +71,7 @@ func processYAMLLoad(destinationType reflect.Type, reader io.Reader, preserve, m
 			if marshal {
 				// Add document separator for all documents except the first
 				if !firstDoc {
-					fmt.Println("---")
+					fmt.Fprintln(outputWriter, "---")
 				}
 				firstDoc = false
 
@@ -81,16 +80,16 @@ func processYAMLLoad(destinationType reflect.Type, reader io.Reader, preserve, m
 				if err != nil {
 					return fmt.Errorf("failed to marshal YAML: %w", err)
 				}
-				fmt.Print(string(output))
+				fmt.Fprint(outputWriter, string(output))
 			} else if encode {
 				// Add document separator for all documents except the first
 				if !firstDoc {
-					fmt.Println("---")
+					fmt.Fprintln(outputWriter, "---")
 				}
 				firstDoc = false
 
 				// Use Encoder for output (no options)
-				enc := yaml.NewEncoder(os.Stdout)
+				enc := yaml.NewEncoder(outputWriter)
 				if err := enc.Encode(outNode); err != nil {
 					enc.Close()
 					return fmt.Errorf("failed to encode YAML: %w", err)
@@ -117,7 +116,7 @@ func processYAMLLoad(destinationType reflect.Type, reader io.Reader, preserve, m
 		// For Dumper mode, create a single Dumper for all documents
 		var dumper *yaml.Dumper
 		if !marshal && !encode {
-			dumper, err = yaml.NewDumper(os.Stdout, opts...)
+			dumper, err = yaml.NewDumper(outputWriter, opts...)
 			if err != nil {
 				return fmt.Errorf("failed to create dumper: %w", err)
 			}
@@ -139,7 +138,7 @@ func processYAMLLoad(destinationType reflect.Type, reader io.Reader, preserve, m
 			if marshal {
 				// Add document separator for all documents except the first
 				if !firstDoc {
-					fmt.Println("---")
+					fmt.Fprintln(outputWriter, "---")
 				}
 				firstDoc = false
 
@@ -148,16 +147,16 @@ func processYAMLLoad(destinationType reflect.Type, reader io.Reader, preserve, m
 				if err != nil {
 					return fmt.Errorf("failed to marshal YAML: %w", err)
 				}
-				fmt.Print(string(output))
+				fmt.Fprint(outputWriter, string(output))
 			} else if encode {
 				// Add document separator for all documents except the first
 				if !firstDoc {
-					fmt.Println("---")
+					fmt.Fprintln(outputWriter, "---")
 				}
 				firstDoc = false
 
 				// Use Encoder for output (no options)
-				enc := yaml.NewEncoder(os.Stdout)
+				enc := yaml.NewEncoder(outputWriter)
 				if err := enc.Encode(data); err != nil {
 					enc.Close()
 					return fmt.Errorf("failed to encode YAML: %w", err)
@@ -180,7 +179,7 @@ func processYAMLLoad(destinationType reflect.Type, reader io.Reader, preserve, m
 }
 
 // processYAMLDecode uses classic Decoder.Decode for YAML processing (no options support)
-func processYAMLDecode(destinationType reflect.Type, reader io.Reader, preserve, encode bool, opts []yaml.Option) error {
+func processYAMLDecode(outputWriter io.Writer, destinationType reflect.Type, reader io.Reader, preserve, encode bool, opts []yaml.Option) error {
 	decoder := yaml.NewDecoder(reader)
 	firstDoc := true
 
@@ -197,7 +196,7 @@ func processYAMLDecode(destinationType reflect.Type, reader io.Reader, preserve,
 
 			// Add document separator for all documents except the first
 			if !firstDoc {
-				fmt.Println("---")
+				fmt.Fprintln(outputWriter, "---")
 			}
 			firstDoc = false
 
@@ -214,7 +213,7 @@ func processYAMLDecode(destinationType reflect.Type, reader io.Reader, preserve,
 
 			if encode {
 				// Use Encoder for output
-				enc := yaml.NewEncoder(os.Stdout)
+				enc := yaml.NewEncoder(outputWriter)
 				if err := enc.Encode(outNode); err != nil {
 					enc.Close()
 					return fmt.Errorf("failed to encode YAML: %w", err)
@@ -228,7 +227,7 @@ func processYAMLDecode(destinationType reflect.Type, reader io.Reader, preserve,
 				if err != nil {
 					return fmt.Errorf("failed to marshal YAML: %w", err)
 				}
-				fmt.Print(string(output))
+				fmt.Fprint(outputWriter, string(output))
 			}
 		} else {
 			data := newDestination(destinationType)
@@ -242,13 +241,13 @@ func processYAMLDecode(destinationType reflect.Type, reader io.Reader, preserve,
 
 			// Add document separator for all documents except the first
 			if !firstDoc {
-				fmt.Println("---")
+				fmt.Fprintln(outputWriter, "---")
 			}
 			firstDoc = false
 
 			if encode {
 				// Use Encoder for output
-				enc := yaml.NewEncoder(os.Stdout)
+				enc := yaml.NewEncoder(outputWriter)
 				if err := enc.Encode(data); err != nil {
 					enc.Close()
 					return fmt.Errorf("failed to encode YAML: %w", err)
@@ -262,7 +261,7 @@ func processYAMLDecode(destinationType reflect.Type, reader io.Reader, preserve,
 				if err != nil {
 					return fmt.Errorf("failed to marshal YAML: %w", err)
 				}
-				fmt.Print(string(output))
+				fmt.Fprint(outputWriter, string(output))
 			}
 		}
 	}
@@ -271,7 +270,7 @@ func processYAMLDecode(destinationType reflect.Type, reader io.Reader, preserve,
 }
 
 // processYAMLUnmarshal uses yaml.Unmarshal for YAML processing
-func processYAMLUnmarshal(destinationType reflect.Type, reader io.Reader, preserve, marshal bool) error {
+func processYAMLUnmarshal(outputWriter io.Writer, destinationType reflect.Type, reader io.Reader, preserve, marshal bool) error {
 	// Read all input from reader
 	input, err := io.ReadAll(reader)
 	if err != nil {
@@ -296,7 +295,7 @@ func processYAMLUnmarshal(destinationType reflect.Type, reader io.Reader, preser
 
 		// Add document separator for all documents except the first
 		if !firstDoc {
-			fmt.Println("---")
+			fmt.Fprintln(outputWriter, "---")
 		}
 		firstDoc = false
 
@@ -324,10 +323,10 @@ func processYAMLUnmarshal(destinationType reflect.Type, reader io.Reader, preser
 				if err != nil {
 					return fmt.Errorf("failed to dump YAML: %w", err)
 				}
-				fmt.Print(string(output))
+				fmt.Fprint(outputWriter, string(output))
 			} else {
 				// Use Dumper for output
-				dumper, err := yaml.NewDumper(os.Stdout)
+				dumper, err := yaml.NewDumper(outputWriter)
 				if err != nil {
 					return fmt.Errorf("failed to create dumper: %w", err)
 				}
@@ -352,10 +351,10 @@ func processYAMLUnmarshal(destinationType reflect.Type, reader io.Reader, preser
 				if err != nil {
 					return fmt.Errorf("failed to dump YAML: %w", err)
 				}
-				fmt.Print(string(output))
+				fmt.Fprint(outputWriter, string(output))
 			} else {
 				// Use Dumper for output
-				dumper, err := yaml.NewDumper(os.Stdout)
+				dumper, err := yaml.NewDumper(outputWriter)
 				if err != nil {
 					return fmt.Errorf("failed to create dumper: %w", err)
 				}

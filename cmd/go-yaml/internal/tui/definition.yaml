@@ -1,0 +1,443 @@
+title: go-yaml
+command:
+  value-flags: [o, option, C, config, plugin, type, f, from]
+  startup-flags: [tui, session]
+  input-file: .go-yaml/input.yaml
+  format-last: true
+  options-flag: -o
+  plugins-flag: --plugin
+  flag-aliases: {--option: -o, -C: --config, -f: --from, -l: --long}
+  fields:
+  - {field: from, kind: text, args: [--from, '{value}']}
+  - {field: config, kind: text, args: [--config, '{value}']}
+  - {field: long, kind: switch, args: [--long]}
+settings-file: go-yaml-settings.yaml
+session-file: .go-yaml.yaml
+session-template: .go-yaml/session.yaml
+legacy-session: {path: .go-yaml, settings: session.yaml, input: input.yaml}
+git-exclude: [.go-yaml.yaml, .go-yaml, .go-yaml.backup*]
+site:
+  repository-url: https://github.com/yaml/go-yaml
+  title: go-yaml CLI
+  terminal-label: YAML CLI
+  guide-title: go-yaml Broswer CLI Guide
+  bridge: yaml
+  language: yaml
+  reserved-keys: [c, n, q, v]
+  control-keys: [g, h, l, o, p, r, s, t, x]
+  hidden-help-keys: [c, n, q, t, v, z]
+  help: |-
+    Browser-reserved shortcuts: use toolbar icons.
+    Use browser copy and paste commands.
+    Session saved in this browser.
+  environment:
+    HOME: /home/yaml
+    PATH: /usr/local/bin:/usr/bin:/bin
+    USER: yaml
+    TMPDIR: /tmp
+    EDITOR: vim
+panel-hints:
+  output: '[+] true  [-] false [ ] default'
+  browser: 'Pencil button: Edit options'
+  terminal: 'Ctrl-V: Edit options in Vim'
+  close: 'Esc: Close options pane'
+panels:
+  global:
+  - {field: live, label: Live run, terminal-only: true}
+  - {field: mouse, label: Mouse support, gap: true, terminal-only: true}
+  - {field: layout, label: Layout, gap: true}
+  - {field: layover, label: Modal layover, gap: true}
+  - {field: reset, label: Full Reset, gap: true}
+  output:
+  - {heading: Options}
+  - field: version-defaults
+    label: Version defaults
+    kind: preset
+    choices: [none, v2, v3, v4]
+    args: [-o, '{value}']
+    applies: [indent, line-width, compact-seq-indent, unicode, unique-keys]
+    resets: [quote-preference]
+  - {field: booleans, kind: toggles, group: Options}
+  - field: indent
+    label: Indent
+    kind: integer
+    choices: [default, 2, 3, 4, 5, 6, 7, 8, 9]
+    args: [-o, 'indent={value}']
+  - field: line-width
+    label: Line width
+    kind: integer
+    custom: true
+    choices: [default, Unlimited, 40, 60, 80, 100, 120, 160]
+    values: {Unlimited: -1}
+    aliases: [width]
+    args: [-o, 'line-width={value}']
+  - field: line-break
+    label: Line break
+    group: Options
+    choices: [default, ln, cr, crln]
+    args: [-o, 'line-break={value}']
+  - field: quote-preference
+    label: Quote preference
+    group: Options
+    choices: [default, single, double, legacy]
+    args: [-o, 'quote-preference={value}']
+  - {heading: API, gap: true}
+  - {field: type, group: API, kind: text, label: Type, args: [--type, '{value}']}
+  - field: input-api
+    group: API
+    label: Input API
+    choices: [Load, Decode, Unmarshal]
+    flags: {Decode: decode, Unmarshal: unmarshal}
+    prefer: [{when: [unmarshal], value: Unmarshal}]
+  - field: output-api
+    group: API
+    label: Output API
+    choices: [Dump, Encode, Marshal]
+    flags: {Encode: encode, Marshal: marshal}
+    prefer:
+    - {when: [decode, '!unmarshal', encode], value: Encode}
+    - {when: [marshal], value: Marshal}
+  - {heading: Plugins, gap: true}
+  - {field: plugins, kind: controls}
+  - {field: copy, kind: button, label: Copy Settings, gap: true}
+  - {field: reset, kind: button, label: Reset Output Options, gap: true}
+copy-settings: [Options, API, Plugins]
+copy-fields:
+  Options: [version-defaults, indent, line-width, from, long, config]
+  Plugins: [plugins]
+header:
+- {action: config, label: Options}
+- {action: help, label: Help}
+- {action: web, label: Web, terminal-only: true}
+- {action: share, label: Share}
+layout: grid
+split: {min: 0.2, default: 0.7, max: 0.8}
+layover: true
+mouse: true
+live: true
+max-outputs: 6
+outputs:
+- yaml-preserved
+- json-pretty
+- events
+- nodes
+layouts:
+- Columns
+- Stacked
+- Rows
+- Grid
+formats:
+- id: yaml
+  label: YAML
+  flag: -y
+  aliases: [--yaml]
+- id: yaml-preserved
+  label: YAML preserved
+  flag: -Y
+  aliases: [--YAML]
+- id: json
+  label: JSON compact
+  flag: -j
+  aliases: [--json]
+- id: json-pretty
+  label: JSON pretty
+  flag: -J
+  aliases: [--JSON]
+- id: tokens
+  label: Tokens
+  flag: -t
+  aliases: [--token]
+- id: tokens-detailed
+  label: Tokens detailed
+  flag: -T
+  aliases: [--TOKEN]
+- id: events
+  label: Events
+  flag: -e
+  aliases: [--event]
+- id: events-detailed
+  label: Events detailed
+  flag: -E
+  aliases: [--EVENT]
+- id: nodes
+  label: Nodes
+  flag: -n
+  aliases: [--node]
+- id: nodes-detailed
+  label: Nodes detailed
+  flag: -N
+  aliases: [--NODE]
+option-aliases:
+  compact: [compact-seq-indent]
+  unique: [unique-keys]
+  single: [single-document]
+  all: [all-documents]
+  stream: [stream-nodes]
+  explicit: [explicit-start, explicit-end]
+toggle-args:
+  on: [-o, '{name}']
+  off: [-o, 'no-{name}']
+options:
+- compact-seq-indent
+- unicode
+- unique-keys
+- canonical
+- explicit-start
+- explicit-end
+- flow-simple-coll
+- known-fields
+- single-document
+- all-documents
+- stream-nodes
+ignored-keys: [ctrl+b, ctrl+d, ctrl+f, ctrl+m, ctrl+w]
+shortcuts:
+  config: ctrl+o
+  help: ctrl+h
+  paneedit: ctrl+v
+  run: ctrl+r
+  command: ctrl+s
+  layout: ctrl+n
+  maximize: ctrl+x
+  clear: ctrl+l
+  insert: ctrl+g
+  pane: ctrl+p
+  tab: ctrl+t
+  quit: ctrl+q
+  suspend: ctrl+z
+input: |
+  # Welcome to the go-yaml CLI TUI!
+
+  name: go-yaml
+  description: >
+    Edit this input and compare independently configured outputs.
+    Use Options to choose how many output panes to show.
+
+  shortcuts:
+    help: Ctrl-H
+    layout: Ctrl-N
+    options: Ctrl-O
+    edit: Ctrl-V
+    command: Ctrl-S
+
+  features: [YAML, JSON, tokens, events, nodes]
+  enabled: true
+  empty:
+  quoted: "A quoted string"
+  literal: |
+    YAML preserves these lines.
+    Try different output formats.
+
+  defaults: &defaults
+    language: YAML
+    greeting: 'Hello, 世界'
+  reference: *defaults
+
+  # See: https://github.com/yaml/go-yaml/blob/main/cmd/go-yaml/internal/tui/README.md
+help: |-
+  Shortcut keys:
+    Ctrl-C — twice to quit
+    Ctrl-G — give focused output to input
+    Ctrl-H — help pane
+    Ctrl-L — clear and focus input pane
+    Ctrl-N — next layout configuration
+    Ctrl-O — option settings pane
+    Ctrl-P + 0   — focus INPUT pane
+    Ctrl-P + 1…{last-pane-key} — focus OUTPUT-# pane
+    Ctrl-Q — save and quit
+    Ctrl-R — run all visible outputs
+    Ctrl-S — show CLI command for active output
+    Ctrl-T — insert a hard tab in input
+    Ctrl-V — open pane in editor (default vim)
+    Ctrl-X — toggle max view for current pane
+    Ctrl-Z — suspend (fg to resume)
+
+  Readline keys in INPUT:
+    Ctrl-A - move to start of line
+    Ctrl-E - move to end of line
+    Ctrl-K - delete to end of line
+    Ctrl-U - delete to start of line
+
+  Tab / Shift-Tab — next / previous control
+  Enter / Space — activate control
+  PgUp / PgDown — scroll current pane
+  Esc — close menu or pane
+
+  Each output has its own format and options.
+  Removed panes lose their settings.
+  Hold Shift to select text in most terminals.
+plugin-shorthands:
+  alias-data:
+    disable: {disable: true}
+  merge-key:
+    disable: {disable: true}
+  error-format:
+    v3: {v3: {}}
+    v4: {v4: {}}
+edit-disabled-plugins: [alias-data]
+plugin-controls:
+  tab-indent:
+  - id: mode
+    default: auto
+    choices: [default, auto, tabs]
+  - id: load
+    default-when:
+    - {field: mode, equals: tabs, value: tabs}
+    default: auto
+    choices: [default, auto, spaces, tabs]
+  - id: dump
+    default: tabs
+    choices: [default, spaces, tabs]
+  - id: auto
+    when: {load: auto}
+    default: document
+    choices: [default, document, stream]
+  loader-limits:
+  - {id: depth, kind: integer, null-label: unlimited}
+  - {id: alias, kind: integer, null-label: unlimited}
+  alias-data:
+  - id: disable
+    kind: boolean
+    default: 'false'
+    choices: [default, 'true', 'false']
+  - id: stream
+    default: 'true'
+    default-when:
+    - {field: path, equals: 'true', value: 'true'}
+    - {other-than: [stream, disable, name, version], value: 'false'}
+    kind: boolean
+    choices: [default, 'true', 'false']
+  - id: path
+    kind: boolean
+    default: 'false'
+    choices: [default, 'true', 'false']
+  - id: env
+    kind: boolean
+    default: 'false'
+    choices: [default, 'true', 'false']
+  - id: file
+  - {id: data, kind: document}
+  merge-key:
+  - id: multiple
+    default: inherit loader
+    choices: [default, error, combine]
+  - id: conflicts
+    default: first
+    choices: [default, first, last, error]
+  error-format:
+  - id: formatter
+    kind: mapping-choice
+    default: v4
+    choices: [default, v3, v4]
+  - id: position
+    parent: v4
+    absent: [v3]
+    default: short
+    choices: [default, short, long, line]
+plugin-template: |+
+  # Plugin configuration for this output.
+  # Uncomment examples to enable them. Comments alone mean no overrides.
+  # Import paths are relative to the session file (or the importing file).
+  # import: plugin-config-file.yaml
+  # Imports accept a plugin mapping or a CLI config with a plugins: section.
+  #
+  # Local entries override imported entries for the same plugin API.
+  #
+  # yaml-parser: go-yaml
+  #
+  # tab-indent:
+  #   mode: auto
+  #   load: auto
+  #   dump: tabs
+  #   auto: document
+  #
+  # loader-limits:
+  #   depth: 100
+  #   alias: 1000
+  # Use null for an unlimited limit; omit a setting for its default.
+  #
+  # alias-data:
+  #   disable: false
+  #   stream: false
+  #   path: true
+  #   env: true
+  #   data:
+  #     example: {name: value}
+  #   file: aliases.yaml
+  #
+  # merge-key:
+  #   multiple: combine
+  #   conflicts: first
+  #
+  # error-format:
+  #   v4:
+  #     position: long
+  #
+  # Set a plugin to false to disable it explicitly.
+  # Only implementations linked into this executable are available.
+
+toolbar:
+- label: Option settings
+  key: o
+  icon: options
+- label: Next layout
+  key: n
+  icon: layout
+- label: Open pane in editor
+  key: v
+  icon: edit
+- label: Maximize pane
+  key: x
+  icon: maximize
+- label: Show CLI command
+  key: s
+  icon: command
+- label: Insert tab
+  key: t
+  icon: tab
+  input-only: true
+
+session-fields: [version-defaults, indent, line-width]
+session-header: |+
+  ### go-yaml session configuration and state
+  #
+  # This file contains the complete configuration and cached state for a
+  # `go-yaml` CLI TUI session.
+  #
+  # You can build and run the go-yaml TUI with:
+  #
+  #   git clone https://github.com/yaml/go-yaml && \
+  #   cd go-yaml && make cli && ./go-yaml
+  #
+  # You can use this program to find, reproduce and analyze bugs and anomalies
+  # of the go-yaml library.
+  # You can share this state file with reported bugs and pull requests.
+  #
+  # Save a custom copy of this file as ~/.go-yaml/session.yaml for new session
+  # defaults when starting with explicit --tui (not with no arguments).
+  #
+  # Use `./go-yaml --session=my-session.yaml` to play a custom session.
+  #
+  # Full TUI guide:
+  # https://github.com/yaml/go-yaml/blob/main/cmd/go-yaml/internal/tui/README.md
+  ####
+
+descriptions:
+  layover-options: Display Help and Options over the workspace
+  live: Auto-update output panes for input and config changes
+  mouse: Enable mouse interaction; disable for terminal text selection
+  version-defaults: 'Version defaults: v2, v3, v4'
+  indent: 'Indent: blank for default, or 2-9 spaces'
+  line-width: 'Line width: blank for default, -1 for unlimited, or an integer'
+  booleans: 'For boolean values: blank = default, true = +, false = -'
+  plugins: 'See: https://github.com/yaml/go-yaml/blob/main/docs/plugin.md#yaml-configuration'
+  compact-seq-indent: Count '- ' as sequence indentation
+  unicode: Allow unescaped Unicode characters
+  unique-keys: Detect duplicate mapping keys
+  canonical: Use canonical YAML output
+  explicit-start: Emit the document start marker (---)
+  explicit-end: Emit the document end marker (...)
+  flow-simple-coll: Use flow style for simple collections
+  known-fields: Require known struct fields when loading
+  single-document: Process only the first document
+  all-documents: Enable multi-document mode
+  stream-nodes: Include stream boundary nodes

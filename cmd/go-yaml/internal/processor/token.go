@@ -1,15 +1,14 @@
 // Copyright 2025 The go-yaml Project Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-// Package main provides YAML token formatting utilities for the go-yaml tool.
+// Package processor provides YAML token formatting utilities for the go-yaml tool.
 
-package main
+package processor
 
 import (
 	"bytes"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"go.yaml.in/yaml/v4"
@@ -52,132 +51,17 @@ type TokenInfo struct {
 }
 
 // ProcessTokens reads YAML from reader and outputs token information using the internal scanner
-func ProcessTokens(
+func ProcessTokens(outputWriter io.Writer,
 	reader io.Reader, profuse, compact, unmarshal bool,
 	opts ...yaml.Option,
 ) error {
 	if unmarshal {
-		return processTokensUnmarshal(reader, profuse, compact)
+		return processTokensUnmarshal(outputWriter, reader, profuse, compact)
 	}
-	return processTokensWithParser(reader, profuse, compact, opts...)
+	return processTokensWithParser(outputWriter, reader, profuse, compact, opts...)
 }
 
-// processTokensDecode uses Loader.Load for YAML processing
-func processTokensDecode(profuse, compact bool) error {
-	loader, err := yaml.NewLoader(os.Stdin)
-	if err != nil {
-		return fmt.Errorf("failed to create loader: %w", err)
-	}
-	firstDoc := true
-
-	for {
-		var node yaml.Node
-		err := loader.Load(&node)
-		if err != nil {
-			if err == io.EOF {
-				break
-			}
-			return fmt.Errorf("failed to decode YAML: %w", err)
-		}
-
-		// Add document separator for all documents except the first
-		if !firstDoc {
-			fmt.Println("---")
-		}
-		firstDoc = false
-
-		tokens := processNodeToTokens(&node, profuse)
-
-		if compact {
-			// For compact mode, output each token as a flow style mapping in a sequence
-			for _, token := range tokens {
-				info := formatTokenInfo(token, profuse)
-
-				// Create a YAML node with flow style for the mapping
-				compactNode := &yaml.Node{
-					Kind:  yaml.MappingNode,
-					Style: yaml.FlowStyle,
-				}
-
-				// Add the Token field
-				compactNode.Content = append(compactNode.Content,
-					&yaml.Node{Kind: yaml.ScalarNode, Value: "token"},
-					&yaml.Node{Kind: yaml.ScalarNode, Value: info.Token})
-
-				// Add other fields if they exist
-				appendTokenContractFields(compactNode, info)
-				if info.Value != "" {
-					compactNode.Content = append(compactNode.Content,
-						&yaml.Node{Kind: yaml.ScalarNode, Value: "value"},
-						&yaml.Node{Kind: yaml.ScalarNode, Value: info.Value})
-				}
-				if info.Style != "" {
-					compactNode.Content = append(compactNode.Content,
-						&yaml.Node{Kind: yaml.ScalarNode, Value: "style"},
-						&yaml.Node{Kind: yaml.ScalarNode, Value: info.Style})
-				}
-				if info.Head != "" {
-					compactNode.Content = append(compactNode.Content,
-						&yaml.Node{Kind: yaml.ScalarNode, Value: "head"},
-						&yaml.Node{Kind: yaml.ScalarNode, Value: info.Head})
-				}
-				if info.Line != "" {
-					compactNode.Content = append(compactNode.Content,
-						&yaml.Node{Kind: yaml.ScalarNode, Value: "line"},
-						&yaml.Node{Kind: yaml.ScalarNode, Value: info.Line})
-				}
-				if info.Foot != "" {
-					compactNode.Content = append(compactNode.Content,
-						&yaml.Node{Kind: yaml.ScalarNode, Value: "foot"},
-						&yaml.Node{Kind: yaml.ScalarNode, Value: info.Foot})
-				}
-				if info.Pos != "" {
-					compactNode.Content = append(compactNode.Content,
-						&yaml.Node{Kind: yaml.ScalarNode, Value: "pos"},
-						&yaml.Node{Kind: yaml.ScalarNode, Value: info.Pos})
-				}
-
-				var buf bytes.Buffer
-				dumper, err := yaml.NewDumper(&buf)
-				if err != nil {
-					return fmt.Errorf("failed to create dumper: %w", err)
-				}
-				if err := dumper.Dump([]*yaml.Node{compactNode}); err != nil {
-					dumper.Close()
-					return fmt.Errorf("failed to dump compact token info: %w", err)
-				}
-				if err := dumper.Close(); err != nil {
-					return fmt.Errorf("failed to close dumper: %w", err)
-				}
-				fmt.Print(buf.String())
-			}
-		} else {
-			// For non-compact mode, output each token as a separate mapping
-			for _, token := range tokens {
-				info := formatTokenInfo(token, profuse)
-
-				var buf bytes.Buffer
-				dumper, err := yaml.NewDumper(&buf)
-				if err != nil {
-					return fmt.Errorf("failed to create dumper: %w", err)
-				}
-				if err := dumper.Dump([]*TokenInfo{info}); err != nil {
-					dumper.Close()
-					return fmt.Errorf("failed to dump token info: %w", err)
-				}
-				if err := dumper.Close(); err != nil {
-					return fmt.Errorf("failed to close dumper: %w", err)
-				}
-				fmt.Print(buf.String())
-			}
-		}
-	}
-
-	return nil
-}
-
-// processTokensWithParser uses the internal parser for token processing
-func processTokensWithParser(
+func processTokensWithParser(outputWriter io.Writer,
 	reader io.Reader, profuse, compact bool, opts ...yaml.Option,
 ) error {
 	p, err := NewParser(reader, opts...)
@@ -254,7 +138,7 @@ func processTokensWithParser(
 			if err := dumper.Close(); err != nil {
 				return fmt.Errorf("failed to close dumper: %w", err)
 			}
-			fmt.Print(buf.String())
+			fmt.Fprint(outputWriter, buf.String())
 		} else {
 			// For non-compact mode, output each token as a separate mapping
 			var buf bytes.Buffer
@@ -269,7 +153,7 @@ func processTokensWithParser(
 			if err := dumper.Close(); err != nil {
 				return fmt.Errorf("failed to close dumper: %w", err)
 			}
-			fmt.Print(buf.String())
+			fmt.Fprint(outputWriter, buf.String())
 		}
 	}
 
@@ -277,7 +161,7 @@ func processTokensWithParser(
 }
 
 // processTokensUnmarshal uses [yaml.Unmarshal] for YAML processing
-func processTokensUnmarshal(reader io.Reader, profuse, compact bool) error {
+func processTokensUnmarshal(outputWriter io.Writer, reader io.Reader, profuse, compact bool) error {
 	// Read all input from reader
 	input, err := io.ReadAll(reader)
 	if err != nil {
@@ -296,7 +180,7 @@ func processTokensUnmarshal(reader io.Reader, profuse, compact bool) error {
 
 		// Add document separator for all documents except the first
 		if !firstDoc {
-			fmt.Println("---")
+			fmt.Fprintln(outputWriter, "---")
 		}
 		firstDoc = false
 
@@ -375,7 +259,7 @@ func processTokensUnmarshal(reader io.Reader, profuse, compact bool) error {
 				if err := dumper.Close(); err != nil {
 					return fmt.Errorf("failed to close dumper: %w", err)
 				}
-				fmt.Print(buf.String())
+				fmt.Fprint(outputWriter, buf.String())
 			}
 		} else {
 			// For non-compact mode, output each token as a separate mapping
@@ -394,7 +278,7 @@ func processTokensUnmarshal(reader io.Reader, profuse, compact bool) error {
 				if err := dumper.Close(); err != nil {
 					return fmt.Errorf("failed to close dumper: %w", err)
 				}
-				fmt.Print(buf.String())
+				fmt.Fprint(outputWriter, buf.String())
 			}
 		}
 	}

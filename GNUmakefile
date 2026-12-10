@@ -40,6 +40,7 @@ YTS-TAG ?= data-2022-01-17
 YTS-DIR := yts/testdata/$(YTS-TAG)
 
 CLI-BINARY := go-yaml
+export SHARE_BASE_URL
 
 # README recording tools are installed only when explicitly requested.
 YAMLCAST-COMMIT := 0dfec58fc184e97b21239d0b54dc222bd8311cf1
@@ -85,9 +86,13 @@ endif
 
 SHELL-NAME := makes go-yaml
 include $(MAKES)/clean.mk
+ifneq ($(filter web cli-serve cli-publish test-web web-deps,$(MAKECMDGOALS)),)
+include $(MAKES)/node.mk
+endif
+
 include $(MAKES)/shell.mk
 
-MAKES-CLEAN := $(CLI-BINARY) $(GOLANGCI-LINT) *.so
+MAKES-CLEAN := $(CLI-BINARY) $(GOLANGCI-LINT) *.so .go-yaml.yaml
 MAKES-REALCLEAN := $(dir $(YTS-DIR))
 
 SHELL-SCRIPTS = \
@@ -98,7 +103,7 @@ SHELL-SCRIPTS = \
 
 COVER-TESTS := \
  . \
- ./cmd/... \
+ ./cmd/go-yaml/... \
  ./internal/... \
 
 # v=1 for verbose tests; release uses v as its version.
@@ -129,22 +134,22 @@ check:
 	$(MAKE) test
 
 test-main: $(GO-DEPS)
-	go test .$(TEST-OPTS)
+	GOWORK=off go test .$(TEST-OPTS)
 	@echo 'ALL MAIN FILES PASS'
 
-test-cmd: $(GO-DEPS)
-	go test ./cmd/...$(TEST-OPTS)
+test-cmd: $(GO-DEPS) .cache/cli-work/go.work
+	GOWORK="$(CURDIR)/.cache/cli-work/go.work" go test ./cmd/go-yaml/...$(TEST-OPTS)
 	@echo 'ALL CMD FILES PASS'
 
 test-internal: $(GO-DEPS)
-	go test ./internal/...$(TEST-OPTS)
+	GOWORK=off go test ./internal/...$(TEST-OPTS)
 	@echo 'ALL INTERNAL FILES PASS'
 
-test-cover: $(GO-DEPS)
-	go test . $(COVER-TESTS) -vet=off --cover$(TEST-OPTS)
+test-cover: $(GO-DEPS) .cache/cli-work/go.work
+	GOWORK="$(CURDIR)/.cache/cli-work/go.work" go test . $(COVER-TESTS) -vet=off --cover$(TEST-OPTS)
 
 test-yts: $(GO-DEPS) $(YTS-DIR)
-	go test ./yts$(TEST-OPTS)
+	GOWORK=off go test ./yts$(TEST-OPTS)
 
 test-yts-all: $(GO-DEPS) $(YTS-DIR)
 	@echo 'Testing yaml-test-suite'
@@ -169,21 +174,22 @@ get-test-data: $(YTS-DIR)
 golangci-lint-install: $(GOLANGCI-LINT)
 
 # Keep related checkouts and their fixtures outside core checks.
-GO-PACKAGES := . ./cmd/... ./internal/... ./plugin/... ./yts/... ./example/... \
+GO-PACKAGES := . ./cmd/go-yaml/... ./internal/... ./plugin/... ./yts/... ./example/... \
   ./util/build-cli/...
 export GOLANGCI_LINT_CACHE := $(CURDIR)/.cache/golangci-lint
 
 fmt: $(GOLANGCI-LINT-VERSIONED)
 	$< fmt $(GO-FILES)
 
-lint: $(GOLANGCI-LINT-VERSIONED)
-	$< run $(GO-PACKAGES)
+lint: $(GOLANGCI-LINT-VERSIONED) .cache/cli-work/go.work
+	GOWORK="$(CURDIR)/.cache/cli-work/go.work" $< run $(GO-PACKAGES)
 
 lint-yaml: $(UV)
 	$(UV) tool run --from yamllint==$(YAMLLINT-VERSION) yamllint .
 
 tidy: $(GO-DEPS)
-	go mod tidy
+	GOWORK=off go mod tidy
+	cd cmd/go-yaml && GOWORK=off go mod tidy
 
 # Pass configuration paths as environment values, not shell source.
 export GO_YAML_BUILD_CONFIG = $(CONFIG)
@@ -194,16 +200,16 @@ export GO_YAML_BUILD_PERL = $(PERL)
 REFERENCE-PARSER-LOCAL ?= 0
 export GO_YAML_REFERENCE_PARSER_LOCAL = $(REFERENCE-PARSER-LOCAL)
 
-cli: $(GO)
+cli: $(GO) $(PERL) .cache/cli-work/go.work
 ifneq ($(strip $(CONFIG)$(PLUGIN)$(PLUGIN-PACKAGE)),)
 cli: $(PERL)
 	go run ./util/build-cli
 else
-	go build -o $(CLI-BINARY) ./cmd/go-yaml
+	GOWORK="$(CURDIR)/.cache/cli-work/go.work" go build -ldflags="$$($(PERL) util/build-version)" -o $(CLI-BINARY) ./cmd/go-yaml
 endif
 
-$(CLI-BINARY): $(GO)
-	go build -o $@ ./cmd/$@
+$(CLI-BINARY): $(GO) $(PERL) .cache/cli-work/go.work
+	GOWORK="$(CURDIR)/.cache/cli-work/go.work" go build -ldflags="$$($(PERL) util/build-version)" -o $@ ./cmd/$@
 
 # Create release notes as a draft after the annotated tag is published.
 export GO_YAML_RELEASE_VERSION = $(v)
@@ -222,6 +228,7 @@ release: $(GH)
 
 test-release: $(PERL)
 	$(PERL) util/release.t
+	$(PERL) util/build-version.t
 
 # Render the README image with the current CLI and demo sources.
 # Chrome's Unix socket path is too long under the project-local TMPDIR.
@@ -297,13 +304,66 @@ test-reference-parser: prepare-reference-parser
 	  ./.cache/cli-plugins/...$(TEST-OPTS)
 	GO_YAML_TEST_REFERENCE_PARSER=1 \
 	GO_YAML_REFERENCE_PARSER_LOCAL=1 \
-	go test ./util/build-cli \
+	GOWORK=off go test ./util/build-cli \
 	  -run TestConfiguredReferenceCLI$(TEST-OPTS)
 
 test-cli-build: $(GO-DEPS)
-	go test ./util/build-cli$(TEST-OPTS)
+	GOWORK=off go test ./util/build-cli$(TEST-OPTS)
 
 # Real v3 types are confined to a test-only module under testdata.
 test-v3-hooks: $(GO-DEPS)
 	cd internal/libyaml/testdata/v3hooks && \
 	  GOWORK=off go test ./...$(TEST-OPTS)
+
+
+cli-workspace: .cache/cli-work/go.work
+
+.cache/cli-work/go.work: GNUmakefile go.mod cmd/go-yaml/go.mod
+	mkdir -p .cache/cli-work
+	printf 'go 1.26.0\n\nuse (\n  ../..\n  ../../cmd/go-yaml\n)\n' > $@.tmp
+	mv $@.tmp $@
+
+# Static browser workbench. Browser dependencies are installed only on demand.
+
+WEB-SOURCE := cmd/go-yaml/web
+WEB-TUI = "$$(GOWORK="$(CURDIR)/.cache/cli-work/go.work" go list -m -f '{{.Dir}}' github.com/climit-cc/climit)/web"
+WEB-CACHE := .cache/web
+HOST ?= 127.0.0.1
+PORT ?= 8000
+PAGES_REMOTE ?= origin
+WEB_TEST_ARGS ?=
+
+web-deps: $(NODE) $(WEB-CACHE)/node_modules/.package-lock.json
+
+$(WEB-CACHE)/node_modules/.package-lock.json: cmd/go-yaml/go.mod .cache/cli-work/go.work | $(NODE) $(GO-DEPS)
+	mkdir -p $(WEB-CACHE)
+	export GOWORK="$(CURDIR)/.cache/cli-work/go.work"; \
+	tui_dir=$$(go list -m -f '{{.Dir}}' github.com/climit-cc/climit); \
+	if [ -z "$$tui_dir" ]; then \
+	  go mod download github.com/climit-cc/climit && \
+	  tui_dir=$$(go list -m -f '{{.Dir}}' github.com/climit-cc/climit); \
+	fi; \
+	cp "$$tui_dir"/web/package*.json $(WEB-CACHE)/
+	cd $(WEB-CACHE) && npm ci --ignore-scripts --cache $(CURDIR)/.cache/npm
+
+web: $(GO-DEPS) .cache/cli-work/go.work web-deps
+	GOWORK="$(CURDIR)/.cache/cli-work/go.work" node $(WEB-TUI)/build-cli.mjs \
+	  $(WEB-SOURCE) cmd/go-yaml/internal/tui/definition.yaml
+
+cli-serve: web
+	HOST=$(HOST) PORT=$(PORT) node $(WEB-TUI)/serve.mjs
+
+cli-publish: web
+	PAGES_REMOTE=$(PAGES_REMOTE) node $(WEB-TUI)/publish.mjs
+
+$(WEB-CACHE)/browsers/.installed: $(WEB-CACHE)/node_modules/.package-lock.json | web-deps
+	PLAYWRIGHT_BROWSERS_PATH=$(CURDIR)/$(WEB-CACHE)/browsers \
+	  $(WEB-CACHE)/node_modules/.bin/playwright install chromium firefox webkit
+	touch $@
+
+test-web: web $(WEB-CACHE)/browsers/.installed
+	CLI_TUI_TESTS=$(WEB-SOURCE) TEST_SUBPATH=/go-yaml \
+	  PLAYWRIGHT_BROWSERS_PATH=$(CURDIR)/$(WEB-CACHE)/browsers \
+	  $(WEB-CACHE)/node_modules/.bin/playwright test \
+	  --config=$(WEB-TUI)/playwright.config.mjs $(WEB_TEST_ARGS)
+	node --test $(WEB-TUI)/publish.test.mjs

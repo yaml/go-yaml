@@ -1,4 +1,7 @@
-package main
+// Copyright 2026 The go-yaml Project Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package processor
 
 import (
 	"bytes"
@@ -23,7 +26,7 @@ func TestResolveType(t *testing.T) {
 		"float32", "float64", "byte", "rune", "any",
 		"[]*string", "[4]int", "map[string][]bool", "(*int)",
 	} {
-		if _, err := resolveType(expr); err != nil {
+		if _, err := ResolveType(expr); err != nil {
 			t.Errorf("%s: %v", expr, err)
 		}
 	}
@@ -32,7 +35,7 @@ func TestResolveType(t *testing.T) {
 		"map[[]int]int", "[-1]int", "[1+2]int", "[999999999999999999999]int",
 		"[...]int", "[]", "pkg.Type",
 	} {
-		if _, err := resolveType(expr); err == nil {
+		if _, err := ResolveType(expr); err == nil {
 			t.Errorf("accepted %q", expr)
 		}
 	}
@@ -61,7 +64,7 @@ func TestResolveStructType(t *testing.T) {
 			}{},
 		},
 	} {
-		got, err := resolveType(tc.expr)
+		got, err := ResolveType(tc.expr)
 		if err != nil {
 			t.Errorf("%s: %v", tc.expr, err)
 		} else if want := reflect.TypeOf(tc.want); got != want {
@@ -90,7 +93,7 @@ func TestResolveStructTypeErrors(t *testing.T) {
 		{`struct { X int yaml }`, "invalid --type"},
 		{`struct { X int`, "invalid --type"},
 	} {
-		if _, err := resolveType(tc.expr); err == nil ||
+		if _, err := ResolveType(tc.expr); err == nil ||
 			!strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: expected error containing %q, got %v", tc.expr, tc.want, err)
 		}
@@ -165,10 +168,9 @@ func TestTypedUTF16(t *testing.T) {
 
 func TestTypedDestinationIsolation(t *testing.T) {
 	for _, name := range []string{"bool", "string", "any"} {
-		name := name
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			typ, err := resolveType(name)
+			typ, err := ResolveType(name)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -238,7 +240,7 @@ func TestTypedUnicodeDocuments(t *testing.T) {
 
 func TestArrayLengthBound(t *testing.T) {
 	expr := fmt.Sprintf("[%d]int", uint64(math.MaxInt)+1)
-	if _, err := resolveType(expr); err == nil ||
+	if _, err := ResolveType(expr); err == nil ||
 		!strings.Contains(err.Error(), "exceeds int range") {
 		t.Fatalf("%s: expected int range error, got %v", expr, err)
 	}
@@ -246,7 +248,7 @@ func TestArrayLengthBound(t *testing.T) {
 
 func TestArrayLengthLiterals(t *testing.T) {
 	for _, literal := range []string{"10", "0b1010", "0o12", "012", "0xa", "1_0"} {
-		typ, err := resolveType("[" + literal + "]int")
+		typ, err := ResolveType("[" + literal + "]int")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -255,7 +257,7 @@ func TestArrayLengthLiterals(t *testing.T) {
 		}
 	}
 	for _, literal := range []string{"18446744073709551616", "0x10000000000000000"} {
-		if _, err := resolveType("[" + literal + "]int"); err == nil {
+		if _, err := ResolveType("[" + literal + "]int"); err == nil {
 			t.Errorf("accepted oversized length %s", literal)
 		}
 	}
