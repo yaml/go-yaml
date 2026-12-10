@@ -539,7 +539,6 @@ func isAnchorChar(b []byte, i int) bool {
 	return isPrintable(b, i) &&
 		!isLineBreak(b, i) &&
 		!isBlank(b, i) &&
-		!isBOM(b, i) &&
 		!isFlowIndicator(b, i) &&
 		isASCII(b, i)
 }
@@ -649,11 +648,18 @@ func isPrintable(b []byte, i int) bool {
 		// #xE000 <= . <= #xEFFF
 		return isContinuation(c1) && isContinuation(c2)
 	case c0 == 0xEF:
+		if isBOM(b, i) {
+			// UTF-8 BOM character U+FEFF (0xEF 0xBB 0xBF) is not printable
+			return false
+		}
+
+		if c1 == 0xBF && (c2 == 0xBE || c2 == 0xBF) {
+			// U+FFFE (0xEF 0xBF 0xBE) and U+FFFF (0xEF 0xBF 0xBF) are reserved non-characters in Unicode table.
+			return false
+		}
+
 		// #xE000 <= . <= #xFFFD, excluding non-characters.
-		return isContinuation(c1) &&
-			isContinuation(c2) &&
-			!(c1 == 0xBB && c2 == 0xBF) && // U+FEFF
-			!(c1 == 0xBF && (c2 == 0xBE || c2 == 0xBF)) // U+FFFE/U+FFFF
+		return isContinuation(c1) && isContinuation(c2)
 	}
 	if c0 < 0xF0 || c0 > 0xF4 || i+3 >= len(b) {
 		return false
@@ -683,7 +689,7 @@ func isZeroChar(b []byte, i int) bool {
 
 // Check if the beginning of the buffer is a BOM.
 func isBOM(b []byte, i int) bool {
-	return b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF
+	return len(b) > i+2 && b[i] == 0xEF && b[i+1] == 0xBB && b[i+2] == 0xBF
 }
 
 // Check if the character at the specified position is space.
