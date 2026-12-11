@@ -880,3 +880,96 @@
     want:
     - '&::a::b'
     - '*::a::b'
+
+# A tag that is exactly a directive's prefix has an empty suffix. Writing it
+# as just the handle (e.g. "!e! " or "! ") does not scan back, so the emitter
+# must fall back to the verbatim form, or use the default "!" handle when the
+# tag itself is "!".
+# See https://github.com/yaml/go-yaml/issues/519
+- emit:
+    name: Empty suffix tag with custom handle is emitted in verbatim form
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: false
+        tag-directives:
+        - handle: '!e!'
+          prefix: 'tag:example.com,2000:'
+    - SCALAR_EVENT:
+        tag: 'tag:example.com,2000:'
+        value: x
+        style: PLAIN_SCALAR_STYLE
+    - DOCUMENT_END_EVENT:
+        implicit: true
+    - STREAM_END_EVENT
+    want: |
+      %TAG !e! tag:example.com,2000:
+      ---
+      !<tag:example.com,2000:> x
+      ...
+
+- emit:
+    name: Empty suffix tag with custom primary handle is emitted in verbatim form
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: false
+        tag-directives:
+        - handle: '!'
+          prefix: '!foo:'
+    - SCALAR_EVENT:
+        tag: '!foo:'
+        value: x
+        style: PLAIN_SCALAR_STYLE
+    - DOCUMENT_END_EVENT:
+        implicit: true
+    - STREAM_END_EVENT
+    want: |
+      %TAG ! %21foo:
+      ---
+      !<%21foo:> x
+      ...
+
+- emit:
+    name: Tag ! with custom handle matching empty suffix uses default handle
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: false
+        tag-directives:
+        - handle: '!e!'
+          prefix: '!'
+    - SCALAR_EVENT:
+        tag: '!'
+        value: x
+        style: PLAIN_SCALAR_STYLE
+    - DOCUMENT_END_EVENT:
+        implicit: true
+    - STREAM_END_EVENT
+    want: |
+      %TAG !e! %21
+      ---
+      ! x
+      ...
+
+- emit:
+    name: Tag ! with default handle
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: false
+    - SCALAR_EVENT:
+        tag: '!'
+        value: x
+        style: PLAIN_SCALAR_STYLE
+    - DOCUMENT_END_EVENT:
+        implicit: true
+    - STREAM_END_EVENT
+    want: |
+      ---
+      ! x
+      ...
