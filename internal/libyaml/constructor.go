@@ -606,7 +606,9 @@ func (c *Constructor) sequence(n *Node, out reflect.Value) (good bool) {
 	j := 0
 	for i := 0; i < l; i++ {
 		e := reflect.New(et).Elem()
-		if ok := c.Construct(n.Content[i], e); ok {
+		errorCount := len(c.TypeErrors)
+		// A null without a conversion error still occupies a position.
+		if c.Construct(n.Content[i], e) || len(c.TypeErrors) == errorCount {
 			out.Index(j).Set(e)
 			j++
 		}

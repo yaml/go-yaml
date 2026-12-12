@@ -212,8 +212,22 @@ func init() {
 	decodeTypes.RegisterFactory("[]int", func() any {
 		return []int{}
 	})
+	decodeTypes.RegisterFactory("[]bool", func() any {
+		return []bool{}
+	})
 	decodeTypes.RegisterFactory("[]any", func() any {
 		return []any{}
+	})
+	decodeTypes.RegisterFactory("[]*string", func() any {
+		return []*string{}
+	})
+	decodeTypes.RegisterFactory("[4]string", func() any {
+		return [4]string{}
+	})
+	decodeTypes.RegisterFactory("[]nameRecord", func() any {
+		return []struct {
+			Name string `yaml:"name"`
+		}{}
 	})
 
 	// Register primitive types

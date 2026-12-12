@@ -31,6 +31,66 @@
 #   during test execution.
 
 - decode:
+    name: null scalars and aliases keep positions in a string slice
+    yaml: '[before, &empty null, after, ~, *empty]'
+    type: '[]string'
+    want: [before, '', after, '', '']
+
+- decode:
+    name: omitted values keep positions in a string slice
+    yaml: |
+      -
+      - second
+      -
+    type: '[]string'
+    want: ['', second, '']
+
+- decode:
+    name: null scalars keep positions in an integer slice
+    yaml: '[1, null, 2, ~]'
+    type: '[]int'
+    want: [1, 0, 2, 0]
+
+- decode:
+    name: nulls keep positions in a boolean slice
+    yaml: '[null, true, ~, false]'
+    type: '[]bool'
+    want: [false, true, false, false]
+
+- decode:
+    name: omitted entries keep positions in a struct slice
+    yaml: |
+      -
+      - name: second
+      -
+    type: '[]nameRecord'
+    want: [{name: ''}, {name: second}, {name: ''}]
+
+- decode:
+    name: nulls keep positions in a fixed-length array
+    yaml: '[before, null, after, ~]'
+    type: '[4]string'
+    want: [before, '', after, '']
+
+- decode:
+    name: nulls decode to nil interface elements
+    yaml: '[null, value, ~]'
+    type: '[]any'
+    want: [null, value, null]
+
+- decode:
+    name: nulls decode to nil pointer elements
+    yaml: '[null, ~]'
+    type: '[]*string'
+    want: [null, null]
+
+- decode:
+    name: a null-tagged collection with a type error is skipped
+    yaml: '[before, !!null [bad], after]'
+    type: '[]string'
+    want: [before, after]
+
+- decode:
     name: string value in map[string]string
     yaml: 'v: hi'
     type: map[string]string
