@@ -120,6 +120,13 @@ func loadFirstDocument(in []byte, out any) error {
 	return err
 }
 
+// loadAllDocuments loads every document of the YAML input, so that an error
+// in any document is reported. Empty input (0 documents) is not an error.
+func loadAllDocuments(in []byte) error {
+	var docs []any
+	return yaml.Load(in, &docs, yaml.WithAllDocuments())
+}
+
 // jsonNumbers converts the integers in a value loaded from YAML to float64.
 // encoding/json decodes every JSON number to float64, so without this a
 // YAML int like 65 never equals the 65 from in.json.
@@ -168,12 +175,11 @@ func runTest(t *testing.T, testPath string) {
 	_, err = os.Stat(errorPath)
 	expectError := err == nil
 
-	var unmarshaledValue any
 	var unmarshalErr error
 
 	t.Run("LoadTest", func(t *testing.T) {
 		shouldSkipTest(t)
-		unmarshalErr = loadFirstDocument(inYAML, &unmarshaledValue)
+		unmarshalErr = loadAllDocuments(inYAML)
 
 		if expectError {
 			if unmarshalErr == nil {
