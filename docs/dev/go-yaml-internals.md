@@ -166,6 +166,8 @@ mapping boundary.
 
 On output, the serializer transfers node comments to events, and the emitter
 renders them near the associated content.
+For a literal or folded mapping key, it writes the line comment on the block
+scalar header.
 Constructing ordinary Go values discards comment metadata; load nodes when
 comments matter.
 
