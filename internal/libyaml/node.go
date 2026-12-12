@@ -203,6 +203,11 @@ type Node struct {
 
 	// Stream holds stream metadata (non-nil only when Kind == StreamNode).
 	Stream *Stream
+
+	// loaderOpts describes the load that composed the node, so that
+	// [Node.Decode] can honor its settings in custom UnmarshalYAML methods.
+	// It is nil for nodes composed with default settings.
+	loaderOpts *loaderOpts
 }
 
 // IsZero returns whether the node has all of its fields unset.
@@ -291,12 +296,22 @@ func (n *Node) SetString(s string) {
 
 // Decode decodes the node and stores its data into the value pointed to by v.
 //
+// If the node was loaded with KnownFields enabled (see Decoder.KnownFields and
+// WithKnownFields), Decode applies it as well.
+// Therefore, calling Decode from an UnmarshalYAML method keeps strict field
+// checking.
+// All other options have their default values, use [Node.Load] to set options
+// explicitly.
+//
 // See the documentation for [yaml.Unmarshal] for details about the
 // conversion of YAML into a Go value.
 //
 // [yaml.Unmarshal]: https://pkg.go.dev/go.yaml.in/yaml/v4#Unmarshal
 func (n *Node) Decode(v any) (err error) {
 	d := NewConstructor(DefaultOptions)
+	if n.loaderOpts != nil {
+		d.KnownFields = n.loaderOpts.KnownFields
+	}
 	defer handleErr(&err)
 	out := reflect.ValueOf(v)
 	if out.Kind() == reflect.Pointer && !out.IsNil() {
@@ -314,9 +329,13 @@ func (n *Node) Decode(v any) (err error) {
 // Explicit Alias-Data policies are rejected because composition has already
 // occurred and the policy cannot be applied to this node graph.
 //
-// Each call starts with fresh options, independently of an outer Loader.
-// Pass WithKnownFields() explicitly to check fields inside a custom
-// UnmarshalYAML implementation.
+// Unlike [Node.Decode], Load does not inherit anything from the load that
+// produced the node and applies exactly the given options.
+// This is useful inside custom UnmarshalYAML implementations that need to set
+// options independent of how they are being loaded.
+// The options apply to v only:
+// nested UnmarshalYAML methods that call Decode still apply the KnownFields
+// setting of the load that produced their node.
 // Parser settings do not apply to this already composed graph.
 //
 // Maps and pointers (to a struct, string, int, etc) are accepted as v
@@ -491,4 +510,25 @@ func isZero(v reflect.Value) bool {
 		return true
 	}
 	return false
+}
+
+// newLoaderOpts returns the loaderOpts for a load with the given options.
+func newLoaderOpts(opts *Options) *loaderOpts {
+	return loaderOpts{KnownFields: opts.KnownFields}.pointer()
+}
+
+// loaderOpts holds settings from the load that composed a node.
+type loaderOpts struct {
+	KnownFields bool
+}
+
+// pointer returns a pointer to a copy of o, or nil if o has only defaults.
+func (o loaderOpts) pointer() *loaderOpts {
+	if o == (loaderOpts{}) {
+		return nil
+	}
+	// Copy, so that o stays on the stack for default settings.
+	lopts := new(loaderOpts)
+	*lopts = o
+	return lopts
 }

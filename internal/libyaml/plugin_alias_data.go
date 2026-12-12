@@ -38,6 +38,8 @@ type AliasDataContext interface {
 // LoadFile loads exactly one mapping document with the selected parser and
 // ordinary document-scoped aliases, without consulting external alias data.
 // Its copied nodes retain tags, styles, and scalar text; root merges are applied.
+// Copied nodes follow the KnownFields setting of the load.
+// Nodes that a plugin builds itself do not.
 type AliasDataServices struct {
 	NewNode     func(any) (*Node, error)
 	LoadFile    func(string) (*Node, error)
@@ -112,6 +114,7 @@ func (p *anchorPolicy) EndDocument() error {
 }
 
 func aliasDataServices(opts *Options) AliasDataServices {
+	lopts := newLoaderOpts(opts)
 	return AliasDataServices{
 		NewNode: func(value any) (node *Node, err error) {
 			defer handleErr(&err)
@@ -120,7 +123,7 @@ func aliasDataServices(opts *Options) AliasDataServices {
 				return nil, err
 			}
 			node = NewRepresenter(opts).Represent("", reflect.ValueOf(value))
-			return copyAliasDataNode(node, opts)
+			return copyAliasDataNode(node, opts, lopts)
 		},
 		LoadFile: func(path string) (root *Node, err error) {
 			defer handleErr(&err)
@@ -152,7 +155,7 @@ func aliasDataServices(opts *Options) AliasDataServices {
 			if len(constructor.TypeErrors) > 0 {
 				return nil, &LoadErrors{Errors: constructor.TypeErrors}
 			}
-			return copyAliasDataNode(root, opts)
+			return copyAliasDataNode(root, opts, lopts)
 		},
 		Environment: func() map[string]string {
 			values := map[string]string{}
@@ -259,7 +262,7 @@ func checkAliasDataValue(value reflect.Value, opts *Options,
 
 // copyAliasDataNode copies the complete graph, preserving alias edges while
 // rejecting cycles through Content. Resolve each node without following aliases.
-func copyAliasDataNode(root *Node, opts *Options) (*Node, error) {
+func copyAliasDataNode(root *Node, opts *Options, lopts *loaderOpts) (*Node, error) {
 	if root != nil && root.Kind == DocumentNode && len(root.Content) == 1 {
 		root = root.Content[0]
 	}
@@ -294,6 +297,7 @@ func copyAliasDataNode(root *Node, opts *Options) (*Node, error) {
 			}
 		}
 		copied := *node
+		copied.loaderOpts = lopts
 		copied.Content = nil
 		copied.Alias = nil
 		copies[node] = &copied
