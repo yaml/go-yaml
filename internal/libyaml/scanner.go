@@ -609,15 +609,71 @@ func isASCII(b []byte, i int) bool {
 
 // Check if the character at the start of the buffer can be printed unescaped.
 func isPrintable(b []byte, i int) bool {
-	return ((b[i] == 0x0A) || // . == #x0A
-		(b[i] >= 0x20 && b[i] <= 0x7E) || // #x20 <= . <= #x7E
-		(b[i] == 0xC2 && b[i+1] >= 0xA0) || // #0xA0 <= . <= #xD7FF
-		(b[i] > 0xC2 && b[i] < 0xED) ||
-		(b[i] == 0xED && b[i+1] < 0xA0) ||
-		(b[i] == 0xEE) ||
-		(b[i] == 0xEF && // #xE000 <= . <= #xFFFD
-			!(b[i+1] == 0xBB && b[i+2] == 0xBF) && // && . != #xFEFF
-			!(b[i+1] == 0xBF && (b[i+2] == 0xBE || b[i+2] == 0xBF))))
+	c0 := b[i]
+
+	if c0 == 0x0A { // #x0A
+		return true
+	}
+	if c0 >= 0x20 && c0 <= 0x7E { // #x20 <= . <= #x7E
+		return true
+	}
+	if i+1 >= len(b) {
+		return false
+	}
+	c1 := b[i+1]
+
+	isContinuation := func(c byte) bool {
+		return c >= 0x80 && c <= 0xBF
+	}
+
+	if c0 >= 0xC2 && c0 <= 0xDF {
+		// #xA0 <= . <= #xD7FF (2-byte sequences)
+		return isContinuation(c1) && (c0 != 0xC2 || c1 >= 0xA0)
+	}
+	if i+2 >= len(b) {
+		return false
+	}
+	c2 := b[i+2]
+
+	switch {
+	case c0 == 0xE0:
+		// #x0800 <= . <= #x0FFF
+		return c1 >= 0xA0 && c1 <= 0xBF && isContinuation(c2)
+	case c0 >= 0xE1 && c0 <= 0xEC:
+		// #x1000 <= . <= #xCFFF
+		return isContinuation(c1) && isContinuation(c2)
+	case c0 == 0xED:
+		// #xD000 <= . <= #xD7FF; exclude UTF-16 surrogates.
+		return c1 >= 0x80 && c1 <= 0x9F && isContinuation(c2)
+	case c0 == 0xEE:
+		// #xE000 <= . <= #xEFFF
+		return isContinuation(c1) && isContinuation(c2)
+	case c0 == 0xEF:
+		// #xE000 <= . <= #xFFFD, excluding non-characters.
+		return isContinuation(c1) &&
+			isContinuation(c2) &&
+			!(c1 == 0xBB && c2 == 0xBF) && // U+FEFF
+			!(c1 == 0xBF && (c2 == 0xBE || c2 == 0xBF)) // U+FFFE/U+FFFF
+	}
+	if c0 < 0xF0 || c0 > 0xF4 || i+3 >= len(b) {
+		return false
+	}
+	c3 := b[i+3]
+	if !isContinuation(c1) || !isContinuation(c2) || !isContinuation(c3) {
+		return false
+	}
+	switch {
+	case c0 == 0xF0:
+		// #x10000 <= . <= #x3FFFF
+		return c1 >= 0x90 && c1 <= 0xBF
+	case c0 <= 0xF3:
+		// #x40000 <= . <= #xFFFFF
+		return true
+	case c0 == 0xF4:
+		// #x100000 <= . <= #x10FFFF
+		return c1 >= 0x80 && c1 <= 0x8F
+	}
+	return false
 }
 
 // Check if the character at the specified position is NUL.
@@ -1986,6 +2042,13 @@ func (parser *Parser) scanComments(scan_mark Mark) error {
 		close_flow := parser.flow_level > 0 && (c == ']' || c == '}')
 		if close_flow || isBreakOrZero(parser.buffer, parser.buffer_pos+peek) {
 			// Got line break or terminator.
+			// CR LF is one line break, go on from its LF so that it
+			// is seen once and marks are the same as for a lone LF.
+			var err error
+			peek, err = parser.skipCR(peek)
+			if err != nil {
+				return err
+			}
 			if close_flow || !recent_empty {
 				if close_flow || first_empty && (start_mark.Line == foot_line && token.Type != VALUE_TOKEN || start_mark.Column-1 < next_indent) {
 					// This is the first empty line and there were no empty lines before,
@@ -2077,7 +2140,14 @@ func (parser *Parser) scanComments(scan_mark Mark) error {
 			}
 		}
 
-		peek = 0
+		// The break that ends the comment line is still unread.
+		// The loop increment steps over one byte of it, so for CR LF
+		// start at the LF, or it would count as an empty line.
+		var err error
+		peek, err = parser.skipCR(0)
+		if err != nil {
+			return err
+		}
 		column = 1
 		line = parser.mark.Line
 		next_indent = parser.indent
@@ -2515,6 +2585,20 @@ func (parser *Parser) scanFlowScalar(token *Token, single bool) error {
 		token.Style = DOUBLE_QUOTED_SCALAR_STYLE
 	}
 	return nil
+}
+
+// skipCR returns peek moved on to the LF if a CR LF line break starts peek
+// bytes ahead of the current position, and peek as it is otherwise.
+func (parser *Parser) skipCR(peek int) (int, error) {
+	if parser.unread < peek+2 {
+		if err := parser.updateBuffer(peek + 2); err != nil {
+			return peek, err
+		}
+	}
+	if isCRLF(parser.buffer, parser.buffer_pos+peek) {
+		peek++
+	}
+	return peek, nil
 }
 
 // Scan a plain scalar.
