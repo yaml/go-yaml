@@ -93,172 +93,199 @@ func WithV4Defaults() Option {
 // Option allows configuring YAML loading and dumping operations.
 type Option = libyaml.Option
 
-// [Option] configuration functions
-var (
-	// WithIndent sets the number of spaces to use for indentation when
-	// dumping YAML content.
-	//
-	// Valid values are 2-9. Common choices: 2 (compact), 4 (readable).
-	WithIndent = libyaml.WithIndent
+// WithIndent sets the number of spaces to use for indentation when
+// dumping YAML content.
+//
+// Valid values are 2-9. Common choices: 2 (compact), 4 (readable).
+func WithIndent(indent int) Option {
+	return libyaml.WithIndent(indent)
+}
 
-	// WithCompactSeqIndent configures whether the sequence indicator '- ' is
-	// considered part of the indentation when dumping YAML content.
-	//
-	// If compact is true, '- ' is treated as part of the indentation.
-	// If compact is false, '- ' is not treated as part of the indentation.
-	// When called without arguments, defaults to true.
-	WithCompactSeqIndent = libyaml.WithCompactSeqIndent
+// WithCompactSeqIndent configures whether the sequence indicator '- ' is
+// considered part of the indentation when dumping YAML content.
+//
+// If compact is true, '- ' is treated as part of the indentation.
+// If compact is false, '- ' is not treated as part of the indentation.
+// When called without arguments, defaults to true.
+func WithCompactSeqIndent(compact ...bool) Option {
+	return libyaml.WithCompactSeqIndent(compact...)
+}
 
-	// WithKnownFields enables or disables strict field checking during YAML
-	// loading.
-	//
-	// When enabled, loading will return an error if the YAML input contains
-	// fields that do not correspond to any fields in the target struct.
-	// Calling WithKnownFields() enables checking; it is disabled by default.
-	WithKnownFields = libyaml.WithKnownFields
+// WithKnownFields enables or disables strict field checking during YAML
+// loading.
+//
+// When enabled, loading will return an error if the YAML input contains
+// fields that do not correspond to any fields in the target struct.
+// Calling WithKnownFields() enables checking; it is disabled by default.
+func WithKnownFields(knownFields ...bool) Option {
+	return libyaml.WithKnownFields(knownFields...)
+}
 
-	// WithSingleDocument configures the Loader to only process the first
-	// document in a YAML stream. After the first document is loaded,
-	// subsequent calls to Load will return [io.EOF].
-	//
-	// When called without arguments, defaults to true.
-	//
-	// This ignores later documents, including their syntax errors.
-	// Omit this option with [Load] to require exactly one document.
-	WithSingleDocument = libyaml.WithSingleDocument
+// WithSingleDocument configures the Loader to only process the first
+// document in a YAML stream. After the first document is loaded,
+// subsequent calls to Load will return [io.EOF].
+//
+// When called without arguments, defaults to true.
+//
+// This ignores later documents, including their syntax errors.
+// Omit this option with [Load] to require exactly one document.
+func WithSingleDocument(singleDocument ...bool) Option {
+	return libyaml.WithSingleDocument(singleDocument...)
+}
 
-	// WithStreamNodes enables returning stream boundary nodes when loading
-	// YAML.
-	//
-	// When enabled, Loader.Load returns an interleaved sequence of
-	// StreamNode and DocumentNode values:
-	//
-	//	[StreamNode, DocNode, StreamNode, DocNode, ..., StreamNode]
-	//
-	// StreamNodes contain metadata about the stream including:
-	//   - Encoding (UTF-8, UTF-16LE, UTF-16BE)
-	//   - YAML version directive (%YAML)
-	//   - Tag directives (%TAG)
-	//   - Position information (Line, Column)
-	//
-	// An empty YAML stream returns a single StreamNode.
-	// When called without arguments, defaults to true.
-	//
-	// The default is false.
-	WithStreamNodes = libyaml.WithStreamNodes
+// WithStreamNodes enables returning stream boundary nodes when loading
+// YAML.
+//
+// When enabled, Loader.Load returns an interleaved sequence of
+// StreamNode and DocumentNode values:
+//
+//	[StreamNode, DocNode, StreamNode, DocNode, ..., StreamNode]
+//
+// StreamNodes contain metadata about the stream including:
+//   - Encoding (UTF-8, UTF-16LE, UTF-16BE)
+//   - YAML version directive (%YAML)
+//   - Tag directives (%TAG)
+//   - Position information (Line, Column)
+//
+// An empty YAML stream returns a single StreamNode.
+// When called without arguments, defaults to true.
+//
+// The default is false.
+func WithStreamNodes(enable ...bool) Option {
+	return libyaml.WithStreamNodes(enable...)
+}
 
-	// WithAllDocuments enables multi-document mode for Load and Dump
-	// operations.
-	//
-	// When used with Load, the target must be a pointer to a slice.
-	// All documents in the YAML stream will be decoded into the slice.
-	// Zero documents results in an empty slice (no error).
-	//
-	// When used with Dump, the input must be a slice.
-	// Each element will be encoded as a separate YAML document
-	// with "---" separators.
-	//
-	// When called without arguments, defaults to true.
-	//
-	// The default is false (single-document mode).
-	WithAllDocuments = libyaml.WithAllDocuments
+// WithAllDocuments enables multi-document mode for Load and Dump
+// operations.
+//
+// When used with Load, the target must be a pointer to a slice.
+// All documents in the YAML stream will be decoded into the slice.
+// Zero documents results in an empty slice (no error).
+//
+// When used with Dump, the input must be a slice.
+// Each element will be encoded as a separate YAML document
+// with "---" separators.
+//
+// When called without arguments, defaults to true.
+//
+// The default is false (single-document mode).
+func WithAllDocuments(all ...bool) Option {
+	return libyaml.WithAllDocuments(all...)
+}
 
-	// WithLineWidth sets the preferred line width for YAML output.
-	//
-	// The emitter attempts to wrap long scalars without changing their value.
-	// Long words may exceed this width.
-	// Set to -1 or 0 for unlimited width.
-	//
-	// The default is 80 characters.
-	WithLineWidth = libyaml.WithLineWidth
+// WithLineWidth sets the preferred line width for YAML output.
+//
+// The emitter attempts to wrap long scalars without changing their value.
+// Long words may exceed this width.
+// Set to -1 or 0 for unlimited width.
+//
+// The default is 80 characters.
+func WithLineWidth(width int) Option {
+	return libyaml.WithLineWidth(width)
+}
 
-	// WithUnicode controls whether non-ASCII characters are allowed in YAML
-	// output.
-	//
-	// When true, non-ASCII characters appear as-is (e.g., "café").
-	// When false, non-ASCII characters are escaped (e.g., "caf\xE9").
-	// When called without arguments, defaults to true.
-	//
-	// The default is true.
-	WithUnicode = libyaml.WithUnicode
+// WithUnicode controls whether non-ASCII characters are allowed in YAML
+// output.
+//
+// When true, non-ASCII characters appear as-is (e.g., "café").
+// When false, non-ASCII characters are escaped (e.g., "caf\xE9").
+// When called without arguments, defaults to true.
+//
+// The default is true.
+func WithUnicode(unicode ...bool) Option {
+	return libyaml.WithUnicode(unicode...)
+}
 
-	// WithUniqueKeys enables or disables duplicate key detection during YAML
-	// loading.
-	//
-	// When enabled, loading will return an error if the YAML input contains
-	// duplicate keys in any mapping. This is a security feature that prevents
-	// key override attacks.
-	// When called without arguments, defaults to true.
-	//
-	// The default is true.
-	WithUniqueKeys = libyaml.WithUniqueKeys
+// WithUniqueKeys enables or disables duplicate key detection during YAML
+// loading.
+//
+// When enabled, loading will return an error if the YAML input contains
+// duplicate keys in any mapping. This is a security feature that prevents
+// key override attacks.
+// When called without arguments, defaults to true.
+//
+// The default is true.
+func WithUniqueKeys(uniqueKeys ...bool) Option {
+	return libyaml.WithUniqueKeys(uniqueKeys...)
+}
 
-	// WithCanonical selects the emitter's canonical YAML layout.
-	//
-	// It emits explicit document starts, flow collections, and quoted scalars.
-	// Tags still depend on the node graph and desolver; this option alone does
-	// not force an explicit tag on every value.
-	// Scalar types may change when reloading canonical output.
-	// When called without arguments, defaults to true.
-	//
-	// The default is false.
-	WithCanonical = libyaml.WithCanonical
+// WithCanonical selects the emitter's canonical YAML layout.
+//
+// It emits explicit document starts, flow collections, and quoted scalars.
+// Tags still depend on the node graph and desolver; this option alone does
+// not force an explicit tag on every value.
+// Scalar types may change when reloading canonical output.
+// When called without arguments, defaults to true.
+//
+// The default is false.
+func WithCanonical(canonical ...bool) Option {
+	return libyaml.WithCanonical(canonical...)
+}
 
-	// WithLineBreak sets the line ending style for YAML output.
-	//
-	// Available options:
-	//   - LineBreakLN: Unix-style \n (default)
-	//   - LineBreakCR: Old Mac-style \r
-	//   - LineBreakCRLN: Windows-style \r\n
-	//
-	// The default is LineBreakLN.
-	WithLineBreak = libyaml.WithLineBreak
+// WithLineBreak sets the line ending style for YAML output.
+//
+// Available options:
+//   - LineBreakLN: Unix-style \n (default)
+//   - LineBreakCR: Old Mac-style \r
+//   - LineBreakCRLN: Windows-style \r\n
+//
+// The default is LineBreakLN.
+func WithLineBreak(lineBreak LineBreak) Option {
+	return libyaml.WithLineBreak(lineBreak)
+}
 
-	// WithExplicitStart controls whether document start markers (---) are
-	// always emitted.
-	//
-	// When true, every document begins with an explicit "---" marker.
-	// When false (default), the marker is omitted for the first document.
-	// When called without arguments, defaults to true.
-	WithExplicitStart = libyaml.WithExplicitStart
+// WithExplicitStart controls whether document start markers (---) are
+// always emitted.
+//
+// When true, every document begins with an explicit "---" marker.
+// When false (default), the marker is omitted for the first document.
+// When called without arguments, defaults to true.
+func WithExplicitStart(explicit ...bool) Option {
+	return libyaml.WithExplicitStart(explicit...)
+}
 
-	// WithExplicitEnd controls whether document end markers (...) are always
-	// emitted.
-	//
-	// When true, every document ends with an explicit "..." marker.
-	// When false (default), the marker is omitted.
-	// When called without arguments, defaults to true.
-	WithExplicitEnd = libyaml.WithExplicitEnd
+// WithExplicitEnd controls whether document end markers (...) are always
+// emitted.
+//
+// When true, every document ends with an explicit "..." marker.
+// When false (default), the marker is omitted.
+// When called without arguments, defaults to true.
+func WithExplicitEnd(explicit ...bool) Option {
+	return libyaml.WithExplicitEnd(explicit...)
+}
 
-	// WithFlowSimpleCollections controls whether simple collections use flow
-	// style.
-	//
-	// When true, sequences and mappings containing only scalar values (no
-	// nested collections) are rendered in flow style if they fit within the
-	// line width.
-	// Example: {name: test, count: 42} or [a, b, c]
-	// When called without arguments, defaults to true.
-	//
-	// When false (default), all collections use block style.
-	WithFlowSimpleCollections = libyaml.WithFlowSimpleCollections
+// WithFlowSimpleCollections controls whether simple collections use flow
+// style.
+//
+// When true, sequences and mappings containing only scalar values (no
+// nested collections) are rendered in flow style if they fit within the
+// line width.
+// Example: {name: test, count: 42} or [a, b, c]
+// When called without arguments, defaults to true.
+//
+// When false (default), all collections use block style.
+func WithFlowSimpleCollections(flow ...bool) Option {
+	return libyaml.WithFlowSimpleCollections(flow...)
+}
 
-	// WithQuotePreference sets the preferred quote style for strings that
-	// require quoting.
-	//
-	// This option only affects strings that require quoting per the YAML spec.
-	// Plain strings that don't need quoting remain unquoted regardless of this
-	// setting. Quoting is required for:
-	//   - Strings that look like other YAML types (true, false, null, 123, etc.)
-	//   - Strings with leading/trailing whitespace
-	//   - Strings containing special YAML syntax characters
-	//   - Empty strings in certain contexts
-	//
-	// Quote styles:
-	//   - QuoteSingle: Use single quotes (v4 default)
-	//   - QuoteDouble: Use double quotes
-	//   - QuoteLegacy: Legacy v2/v3 behavior (mixed quoting)
-	WithQuotePreference = libyaml.WithQuotePreference
-)
+// WithQuotePreference sets the preferred quote style for strings that
+// require quoting.
+//
+// This option only affects strings that require quoting per the YAML spec.
+// Plain strings that don't need quoting remain unquoted regardless of this
+// setting. Quoting is required for:
+//   - Strings that look like other YAML types (true, false, null, 123, etc.)
+//   - Strings with leading/trailing whitespace
+//   - Strings containing special YAML syntax characters
+//   - Empty strings in certain contexts
+//
+// Quote styles:
+//   - QuoteSingle: Use single quotes (v4 default)
+//   - QuoteDouble: Use double quotes
+//   - QuoteLegacy: Legacy v2/v3 behavior (mixed quoting)
+func WithQuotePreference(style QuoteStyle) Option {
+	return libyaml.WithQuotePreference(style)
+}
 
 // Options combines multiple options into a single Option.
 // This is useful for creating option presets or combining version defaults
