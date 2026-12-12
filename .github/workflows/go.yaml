@@ -27,10 +27,25 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with: {persist-credentials: false}
 
-    - name: Run all unit tests w/ -cover, all YTS tests and go lint
-      run: make test lint v=1 cover=1 GO-VERSION="${MATRIX_GO_VERSION}"
+    - name: Test library with coverage and YTS on each Go version
+      run: >-
+        make test-main test-internal test-yts-all v=1 cover=1
+        GO-VERSION="${MATRIX_GO_VERSION}"
       env:
         MATRIX_GO_VERSION: ${{ matrix.go-version }}
+        GOTOOLCHAIN: local
+
+  test-cli:
+    name: Test CLI with Go 1.26
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with: {persist-credentials: false}
+    - run: >-
+        make test-cmd test-cli-build test-shell test-release lint
+        v=1 cover=1 GO-VERSION=1.26.0
+      env:
+        GOTOOLCHAIN: local
 
   test-v3-hooks:
     name: Test real v3 hook rejection

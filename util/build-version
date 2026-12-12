@@ -1,0 +1,51 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+
+sub git {
+    open my $fh, '-|', 'git', @_ or return '';
+    local $/;
+    my $value = <$fh> // '';
+    close $fh or return '';
+    $value =~ s/\s+\z//;
+    return $value;
+}
+
+sub version {
+    my ($prefix) = @_;
+    my $value = git('describe', '--tags', '--match', "${prefix}v[0-9]*",
+        '--dirty', '--always');
+    return '(devel)' unless length $value;
+    $value =~ s/^\Q$prefix\E//;
+    if ($value =~ /^v\d/) {
+        $value =~ s/-(\d+)-g([a-f0-9]+)(-dirty)?$/"+$1-$2" . ($3 \/\/ '')/e;
+    } elsif ($prefix eq 'cmd/go-yaml/' &&
+        length git('rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main')) {
+        my $count = git('rev-list', '--count', 'origin/main..HEAD');
+        $value = "v0.0.0+$count-$value";
+    } else {
+        $value = "devel-$value";
+    }
+    die "Invalid version from Git\n" unless $value =~ /^[\w.+-]+$/;
+    return $value;
+}
+
+my $repository = 'https://github.com/yaml/go-yaml';
+my $share = $ENV{SHARE_BASE_URL} // '';
+my $remote = git('remote', 'get-url', 'origin');
+if ($remote =~ m{^(?:git\@github\.com:|https://github\.com/|ssh://git\@github\.com/)([\w.-]+)/([\w.-]+?)(?:\.git)?/?$}) {
+    my ($owner, $repo) = ($1, $2);
+    $repository = "https://github.com/$owner/$repo";
+    if (!length $share) {
+        $share = "https://$owner.github.io/";
+        $share .= "$repo/" unless lc($repo) eq lc("$owner.github.io");
+    }
+}
+print '-X go.yaml.in/yaml/v4/cmd/go-yaml/internal/tui.RepositoryURL=',
+    $repository, ' ';
+$share ||= 'https://yaml.github.io/go-yaml/';
+die "Invalid SHARE_BASE_URL\n" unless $share =~ m{^https?://[\w.:-]+(?:/[\w./~-]*)?$};
+print '-X go.yaml.in/yaml/v4/cmd/go-yaml/internal/tui.ShareBaseURL=',
+    $share, ' ';
+print '-X main.buildCLIVersion=', version('cmd/go-yaml/'),
+    ' -X main.buildLibraryVersion=', version(''), "\n";

@@ -1,14 +1,13 @@
 // Copyright 2025 The go-yaml Project Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package processor
 
 import (
 	"bytes"
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strconv"
 	"strings"
 
@@ -461,7 +460,7 @@ func relinkAliases(nodes []*yaml.Node) error {
 	return nil
 }
 
-func processStructuredInput(input *structuredInput, target stageKind, profuse,
+func processStructuredInput(outputWriter io.Writer, input *structuredInput, target stageKind, profuse,
 	compact, preserve bool, opts []yaml.Option,
 ) error {
 	if targetRank(target) < targetRank(input.stage) {
@@ -475,22 +474,22 @@ func processStructuredInput(input *structuredInput, target stageKind, profuse,
 			return err
 		}
 		if target == stageToken {
-			return writeTokenContract(input.tokens, profuse, compact)
+			return writeTokenContract(outputWriter, input.tokens, profuse, compact)
 		}
 		events, err := parseTokenStream(tokens, comments)
 		if err != nil {
 			return err
 		}
-		return processEventStream(events, target, profuse, compact, preserve, opts)
+		return processEventStream(outputWriter, events, target, profuse, compact, preserve, opts)
 	case stageEvent:
 		events, err := eventContractToLibyaml(input.events)
 		if err != nil {
 			return err
 		}
 		if target == stageEvent {
-			return writeEventContract(input.events, profuse, compact)
+			return writeEventContract(outputWriter, input.events, profuse, compact)
 		}
-		return processEventStream(events, target, profuse, compact, preserve, opts)
+		return processEventStream(outputWriter, events, target, profuse, compact, preserve, opts)
 	case stageNode:
 		configured, err := libyaml.ApplyOptions(opts...)
 		if err != nil {
@@ -500,9 +499,9 @@ func processStructuredInput(input *structuredInput, target stageKind, profuse,
 			return errors.New("alias-data is not supported with precomposed node input")
 		}
 		if target == stageNode {
-			return writeNodeContract(input.nodes, profuse)
+			return writeNodeContract(outputWriter, input.nodes, profuse)
 		}
-		return writeNodesAsYAML(input.nodes, preserve, opts)
+		return writeNodesAsYAML(outputWriter, input.nodes, preserve, opts)
 	default:
 		return errors.New("internal error: structured processor received YAML input")
 	}
@@ -667,7 +666,7 @@ func defaultImplicit(info *EventInfo) bool {
 	return info.Tag == "" && info.Version == "" && len(info.TagDirectives) == 0
 }
 
-func processEventStream(events []libyaml.Event, target stageKind, profuse,
+func processEventStream(outputWriter io.Writer, events []libyaml.Event, target stageKind, profuse,
 	compact, preserve bool, opts []yaml.Option,
 ) error {
 	switch target {
@@ -676,16 +675,16 @@ func processEventStream(events []libyaml.Event, target stageKind, profuse,
 		for i := range events {
 			infos = append(infos, formatEventInfo(convertLibyamlEvent(&events[i], profuse), profuse))
 		}
-		return writeEventContract(infos, profuse, compact)
+		return writeEventContract(outputWriter, infos, profuse, compact)
 	case stageNode:
 		nodes, err := composeEventStream(events, opts)
 		if err != nil {
 			return err
 		}
-		return writeNodeContract(nodes, profuse)
+		return writeNodeContract(outputWriter, nodes, profuse)
 	case stageYAML:
 		if preserve {
-			return emitEventStream(events, opts)
+			return emitEventStream(outputWriter, events, opts)
 		}
 		nodes, err := composeEventStream(events, opts)
 		if err != nil {
@@ -698,7 +697,7 @@ func processEventStream(events []libyaml.Event, target stageKind, profuse,
 			o.AliasData = nil
 			return nil
 		})
-		return writeNodesAsYAML(nodes, false, constructOpts)
+		return writeNodesAsYAML(outputWriter, nodes, false, constructOpts)
 	default:
 		return fmt.Errorf("unsupported event conversion to %s", target)
 	}
@@ -712,12 +711,12 @@ func composeEventStream(events []libyaml.Event, opts []yaml.Option) ([]*yaml.Nod
 	return libyaml.ComposeEvents(events, options)
 }
 
-func emitEventStream(events []libyaml.Event, opts []yaml.Option) error {
+func emitEventStream(outputWriter io.Writer, events []libyaml.Event, opts []yaml.Option) error {
 	options, err := libyaml.ApplyOptions(opts...)
 	if err != nil {
 		return err
 	}
-	serializer := libyaml.NewSerializer(os.Stdout, options)
+	serializer := libyaml.NewSerializer(outputWriter, options)
 	for i := range events {
 		if err := serializer.Emitter.Emit(&events[i]); err != nil {
 			return fmt.Errorf("failed to emit event input: %w", err)
@@ -726,33 +725,33 @@ func emitEventStream(events []libyaml.Event, opts []yaml.Option) error {
 	return nil
 }
 
-func writeTokenContract(infos []*TokenInfo, profuse, compact bool) error {
+func writeTokenContract(outputWriter io.Writer, infos []*TokenInfo, profuse, compact bool) error {
 	for _, info := range infos {
 		copy := *info
 		if !profuse {
 			copy.Pos = ""
 		}
-		if err := writeContractItem(&copy, compact); err != nil {
+		if err := writeContractItem(outputWriter, &copy, compact); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func writeEventContract(infos []*EventInfo, profuse, compact bool) error {
+func writeEventContract(outputWriter io.Writer, infos []*EventInfo, profuse, compact bool) error {
 	for _, info := range infos {
 		copy := *info
 		if !profuse {
 			copy.Pos = ""
 		}
-		if err := writeContractItem(&copy, compact); err != nil {
+		if err := writeContractItem(outputWriter, &copy, compact); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func writeContractItem(item any, compact bool) error {
+func writeContractItem(outputWriter io.Writer, item any, compact bool) error {
 	var node yaml.Node
 	if err := node.Dump(item); err != nil {
 		return err
@@ -771,11 +770,11 @@ func writeContractItem(item any, compact bool) error {
 	if err := dumper.Close(); err != nil {
 		return err
 	}
-	_, err = io.Copy(os.Stdout, &buf)
+	_, err = io.Copy(outputWriter, &buf)
 	return err
 }
 
-func writeNodeContract(nodes []*yaml.Node, profuse bool) error {
+func writeNodeContract(outputWriter io.Writer, nodes []*yaml.Node, profuse bool) error {
 	values := make([]any, 0, len(nodes))
 	for _, node := range nodes {
 		values = append(values, mapNodeForOutput(node, profuse))
@@ -784,7 +783,7 @@ func writeNodeContract(nodes []*yaml.Node, profuse bool) error {
 	if len(values) == 1 {
 		output = values[0]
 	}
-	dumper, err := yaml.NewDumper(os.Stdout)
+	dumper, err := yaml.NewDumper(outputWriter)
 	if err != nil {
 		return err
 	}
@@ -801,8 +800,8 @@ func mapNodeForOutput(node *yaml.Node, profuse bool) any {
 	return FormatNodeCompact(*node)
 }
 
-func writeNodesAsYAML(nodes []*yaml.Node, preserve bool, opts []yaml.Option) error {
-	dumper, err := yaml.NewDumper(os.Stdout, opts...)
+func writeNodesAsYAML(outputWriter io.Writer, nodes []*yaml.Node, preserve bool, opts []yaml.Option) error {
+	dumper, err := yaml.NewDumper(outputWriter, opts...)
 	if err != nil {
 		return err
 	}

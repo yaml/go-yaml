@@ -3,7 +3,7 @@
 
 // YAML node formatting utilities for the go-yaml tool.
 
-package main
+package processor
 
 import (
 	"fmt"

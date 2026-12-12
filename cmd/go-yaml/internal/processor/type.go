@@ -1,7 +1,7 @@
 // Copyright 2026 The go-yaml Project Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package processor
 
 import (
 	"bytes"
@@ -38,7 +38,7 @@ func loadDestination(destinationType reflect.Type, data []byte, dst any) error {
 	return yaml.Load(data, dst)
 }
 
-func resolveType(expr string) (typ reflect.Type, err error) {
+func ResolveType(expr string) (typ reflect.Type, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			typ = nil
@@ -56,7 +56,7 @@ func resolveTypeNode(node ast.Expr) (reflect.Type, error) {
 	switch n := node.(type) {
 	case *ast.Ident:
 		if n.Name == "any" {
-			return reflect.TypeOf((*any)(nil)).Elem(), nil
+			return reflect.TypeFor[any](), nil
 		}
 		types := map[string]any{
 			"string": "", "bool": false, "int": int(0), "int8": int8(0),

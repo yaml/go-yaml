@@ -39,7 +39,6 @@ func TestEmbeddedOptions(t *testing.T) {
 	saved := defaultConfig
 	t.Cleanup(func() { defaultConfig = saved })
 	defaultConfig = "indent: 4\nplugin:\n  loader-limits:\n    depth: 1\n"
-	initOptionRegistry()
 	opts, err := buildOptions("", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -149,7 +148,6 @@ func TestErrorFormatOptions(t *testing.T) {
 }
 
 func TestMergeKeyOptions(t *testing.T) {
-	initOptionRegistry()
 	for _, tc := range []struct {
 		selector string
 		input    string

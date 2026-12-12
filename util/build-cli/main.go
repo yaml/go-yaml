@@ -395,7 +395,13 @@ func buildCLIWithPlugins(
 		return err
 	}
 	defer os.Remove(binary)
-	cmd := exec.Command(goTool, "build", "-o", binary, ".")
+	versionCmd := exec.Command(perlTool, filepath.Join(root, "util/build-version"))
+	versionCmd.Dir = root
+	versionFlags, err := versionCmd.Output()
+	if err != nil {
+		return fmt.Errorf("resolve build versions: %w", err)
+	}
+	cmd := exec.Command(goTool, "build", "-ldflags", strings.TrimSpace(string(versionFlags)), "-o", binary, ".")
 	cmd.Dir = stage
 	cmd.Env = buildEnvironment("off")
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -453,6 +459,11 @@ func stageNative(root, stage, goTool string) error {
 			if err != nil {
 				return err
 			}
+			if filepath.Ext(path) == ".go" {
+				data = []byte(strings.ReplaceAll(string(data),
+					"go.yaml.in/yaml/v4/cmd/go-yaml/internal/",
+					"go.yaml.in/yaml/v4/config-cli/internal/"))
+			}
 			return os.WriteFile(target, data, 0o644)
 		},
 	)
@@ -460,10 +471,9 @@ func stageNative(root, stage, goTool string) error {
 		return err
 	}
 	for _, args := range [][]string{
-		{"mod", "init", "go.yaml.in/yaml/v4/config-cli"},
-		{"mod", "edit", "-go=1.18"},
+		{"mod", "edit", "-module=go.yaml.in/yaml/v4/config-cli"},
+		{"mod", "edit", "-go=1.26.0"},
 		{"mod", "edit", "-replace=go.yaml.in/yaml/v4=" + root},
-		{"get", "go.yaml.in/yaml/v4@v4.0.0-rc.6"},
 		{"mod", "tidy"},
 	} {
 		cmd := exec.Command(goTool, args...)
