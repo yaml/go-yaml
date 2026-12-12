@@ -120,23 +120,11 @@ func loadFirstDocument(in []byte, out any) error {
 	return err
 }
 
-// loadAllDocuments loads every document of the YAML input and stores the
-// first one in out.
-// An error case may put its error in any document, not only the first.
-func loadAllDocuments(in []byte, out any) error {
-	loader, err := yaml.NewLoader(bytes.NewReader(in))
-	if err != nil {
-		return err
-	}
-	err = loader.Load(out)
-	for err == nil {
-		var rest any
-		err = loader.Load(&rest)
-	}
-	if err == io.EOF {
-		return nil // Empty input is OK for YTS
-	}
-	return err
+// loadAllDocuments loads every document of the YAML input, so that an error
+// in any document is reported. Empty input (0 documents) is not an error.
+func loadAllDocuments(in []byte) error {
+	var docs []any
+	return yaml.Load(in, &docs, yaml.WithAllDocuments())
 }
 
 // jsonNumbers converts the integers in a value loaded from YAML to float64.
@@ -187,12 +175,11 @@ func runTest(t *testing.T, testPath string) {
 	_, err = os.Stat(errorPath)
 	expectError := err == nil
 
-	var unmarshaledValue any
 	var unmarshalErr error
 
 	t.Run("LoadTest", func(t *testing.T) {
 		shouldSkipTest(t)
-		unmarshalErr = loadAllDocuments(inYAML, &unmarshaledValue)
+		unmarshalErr = loadAllDocuments(inYAML)
 
 		if expectError {
 			if unmarshalErr == nil {
