@@ -430,6 +430,25 @@
     - STREAM_END_EVENT
     want: unicode
 
+- emit-config:
+    name: BOM at scalar start does not affect following characters
+    conf:
+      unicode: true
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: true
+    - SCALAR_EVENT:
+        value: "\uFEFFa"
+        implicit: true
+        quoted_implicit: true
+        style: DOUBLE_QUOTED_SCALAR_STYLE
+    - DOCUMENT_END_EVENT:
+        implicit: true
+    - STREAM_END_EVENT
+    want: '"\uFEFFa"'
+
 - emit:
     name: Multiple documents
     data:
