@@ -57,6 +57,8 @@ func NewRepresenter(opts *Options) *Representer {
 func (r *Representer) Represent(tag string, in reflect.Value) *Node {
 	r.flow = false
 	r.nodeCopies = map[*Node]*Node{}
+	// Release the copy map once this call returns; it only lives for one Represent.
+	defer func() { r.nodeCopies = nil }()
 	var node *Node
 	if in.IsValid() {
 		node, _ = in.Interface().(*Node)
