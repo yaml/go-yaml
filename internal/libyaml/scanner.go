@@ -745,6 +745,16 @@ func isSpaceOrZero(b []byte, i int) bool {
 		b[i] == 0)
 }
 
+// Check if a document indicator, "---" or "...", starts at the current
+// position. The caller must have at least 4 characters in the buffer.
+func (parser *Parser) atDocumentIndicator() bool {
+	b, i := parser.buffer, parser.buffer_pos
+	return parser.mark.Column == 1 &&
+		((b[i] == '-' && b[i+1] == '-' && b[i+2] == '-') ||
+			(b[i] == '.' && b[i+1] == '.' && b[i+2] == '.')) &&
+		isBlankOrZero(b, i+3)
+}
+
 // Check if the character is a line break, space, tab, or NUL.
 func isBlankOrZero(b []byte, i int) bool {
 	// return isBlank(b, i) || isBreakOrZero(b, i)
@@ -1983,15 +1993,7 @@ func (parser *Parser) scanBlockScalarBreaks(indent *int, breaks *[]byte, start_m
 				return err
 			}
 		}
-		marker := parser.mark.Column == 1 &&
-			((parser.buffer[parser.buffer_pos+0] == '-' &&
-				parser.buffer[parser.buffer_pos+1] == '-' &&
-				parser.buffer[parser.buffer_pos+2] == '-') ||
-				(parser.buffer[parser.buffer_pos+0] == '.' &&
-					parser.buffer[parser.buffer_pos+1] == '.' &&
-					parser.buffer[parser.buffer_pos+2] == '.')) &&
-			isBlankOrZero(parser.buffer, parser.buffer_pos+3)
-		if !marker {
+		if !parser.atDocumentIndicator() {
 			return parser.formatScannerErrorContext(
 				"while scanning a block scalar", start_mark,
 				"found a leading empty line with more spaces "+
@@ -2368,14 +2370,7 @@ func (parser *Parser) scanFlowScalar(token *Token, single bool) error {
 			}
 		}
 
-		if parser.mark.Column == 1 &&
-			((parser.buffer[parser.buffer_pos+0] == '-' &&
-				parser.buffer[parser.buffer_pos+1] == '-' &&
-				parser.buffer[parser.buffer_pos+2] == '-') ||
-				(parser.buffer[parser.buffer_pos+0] == '.' &&
-					parser.buffer[parser.buffer_pos+1] == '.' &&
-					parser.buffer[parser.buffer_pos+2] == '.')) &&
-			isBlankOrZero(parser.buffer, parser.buffer_pos+3) {
+		if parser.atDocumentIndicator() {
 			return parser.formatScannerErrorContext("while scanning a quoted scalar", start_mark,
 				"found unexpected document indicator", parser.mark)
 		}
@@ -2708,14 +2703,7 @@ func (parser *Parser) scanPlainScalar(token *Token) error {
 				return err
 			}
 		}
-		if parser.mark.Column == 1 &&
-			((parser.buffer[parser.buffer_pos+0] == '-' &&
-				parser.buffer[parser.buffer_pos+1] == '-' &&
-				parser.buffer[parser.buffer_pos+2] == '-') ||
-				(parser.buffer[parser.buffer_pos+0] == '.' &&
-					parser.buffer[parser.buffer_pos+1] == '.' &&
-					parser.buffer[parser.buffer_pos+2] == '.')) &&
-			isBlankOrZero(parser.buffer, parser.buffer_pos+3) {
+		if parser.atDocumentIndicator() {
 			break
 		}
 
