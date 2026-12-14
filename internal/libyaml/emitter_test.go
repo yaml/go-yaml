@@ -106,6 +106,9 @@ func TestEmitAlias(t *testing.T) {
 // TestEmitEventQueueStaysShort verifies that the emitter's event queue
 // holds only the events it is waiting on, not every event of the stream.
 // The queue never needs more than a few events of lookahead.
+// The stream has many documents, long sequences, empty collections, and
+// deeply nested mappings and sequences, in which the queue is never empty
+// between events.
 func TestEmitEventQueueStaysShort(t *testing.T) {
 	emitter := NewEmitter()
 	var output []byte
@@ -144,6 +147,51 @@ func TestEmitEventQueueStaysShort(t *testing.T) {
 		emit(NewMappingEndEvent())
 		emit(NewDocumentEndEvent(true))
 	}
+	emit(NewDocumentStartEvent(nil, nil, false))
+	want.WriteString("---\n")
+	const depth = 1000
+	for level := 0; level < depth; level++ {
+		emit(NewMappingStartEvent(nil, nil, true, BLOCK_MAPPING_STYLE))
+		scalar("a")
+		want.WriteString(strings.Repeat("  ", level) + "a:")
+		if level < depth-1 {
+			want.WriteString("\n")
+		}
+	}
+	scalar("b")
+	want.WriteString(" b\n")
+	for level := 0; level < depth; level++ {
+		emit(NewMappingEndEvent())
+	}
+	emit(NewDocumentEndEvent(true))
+
+	emit(NewDocumentStartEvent(nil, nil, false))
+	want.WriteString("---\n")
+	for level := 0; level < depth; level++ {
+		emit(NewSequenceStartEvent(nil, nil, true, BLOCK_SEQUENCE_STYLE))
+		want.WriteString("- ")
+	}
+	scalar("x")
+	want.WriteString("x\n")
+	for level := 0; level < depth; level++ {
+		emit(NewSequenceEndEvent())
+	}
+	emit(NewDocumentEndEvent(true))
+
+	emit(NewDocumentStartEvent(nil, nil, false))
+	want.WriteString("---\n")
+	emit(NewMappingStartEvent(nil, nil, true, BLOCK_MAPPING_STYLE))
+	for item := 0; item < 100; item++ {
+		scalar(fmt.Sprintf("m%d", item))
+		emit(NewMappingStartEvent(nil, nil, true, BLOCK_MAPPING_STYLE))
+		emit(NewMappingEndEvent())
+		scalar(fmt.Sprintf("s%d", item))
+		emit(NewSequenceStartEvent(nil, nil, true, BLOCK_SEQUENCE_STYLE))
+		emit(NewSequenceEndEvent())
+		fmt.Fprintf(&want, "m%d: {}\ns%d: []\n", item, item)
+	}
+	emit(NewMappingEndEvent())
+	emit(NewDocumentEndEvent(true))
 	emit(NewStreamEndEvent())
 
 	assert.Equal(t, want.String(), string(output))
