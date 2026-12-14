@@ -1591,3 +1591,36 @@
           no indent
           here
 
+- dump:
+    name: Map key ordering test
+    data:
+      '0': foo
+      '1': foo
+      '1.1': foo
+      '2': foo
+      '0009': foo
+      '10': foo
+      '20': foo
+      '9223372036854775807': foo
+      A: foo
+      AA: foo
+      Aa: foo
+      B: foo
+      a: foo
+
+    type: map[string]string
+    want: |
+      '0': foo
+      '1': foo
+      '1.1': foo
+      '2': foo
+      '0009': foo
+      '10': foo
+      '20': foo
+      '9223372036854775807': foo
+      A: foo
+      AA: foo
+      Aa: foo
+      B: foo
+      a: foo
+
