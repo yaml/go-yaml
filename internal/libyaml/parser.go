@@ -1216,7 +1216,7 @@ func (parser *Parser) takeSequenceEntryFoot() []byte {
 	parser.entryFoot = sequenceEntryFoot{}
 	foot := parser.FootComment
 	line, rest := splitSequenceEntryComment(foot[start:end])
-	line = bytes.Clone(line)
+	line = append([]byte(nil), line...)
 	if len(rest) == 0 {
 		// Remove the separator adjoining the disappearing group.
 		if end < len(foot) {
