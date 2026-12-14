@@ -203,6 +203,12 @@ func (emitter *Emitter) Emit(event *Event) error {
 		event.Delete()
 		emitter.events_head++
 	}
+	// Every queued event has been emitted, so the queue can start over.
+	// Appending past the emitted events would make it as long as the stream.
+	if emitter.events_head == len(emitter.events) {
+		emitter.events = emitter.events[:0]
+		emitter.events_head = 0
+	}
 	return nil
 }
 
