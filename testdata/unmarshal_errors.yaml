@@ -24,6 +24,13 @@
 #   the exact error message that should be produced.
 
 - unmarshal-error:
+    name: A null-tagged collection cannot be decoded into a string
+    yaml: '[before, !!null [bad], after]'
+    type: '[]string'
+    want: >-
+      yaml: construct errors: line 1: cannot construct !!null `` into string
+
+- unmarshal-error:
     name: Invalid float value
     yaml: 'v: !!float ''error'''
     want: 'yaml: cannot construct !!str `error` as a !!float'
