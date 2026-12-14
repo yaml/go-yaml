@@ -9,6 +9,7 @@ package libyaml
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"go.yaml.in/yaml/v4/internal/testutil/assert"
@@ -227,4 +228,64 @@ func runCharConvertTest(t *testing.T, tc TestCase) {
 	}
 
 	assert.Equalf(t, want, got, "%s(%q, %d) = %d, want %d", tc.Function, input, index, got, want)
+}
+
+func BenchmarkScanQueue(b *testing.B) {
+	for _, test := range []struct {
+		name  string
+		input string
+	}{
+		{"small", "a: b\nc: [one, two]\n"},
+		{"block", strings.Repeat("- a: b\n  c: d\n", 1000)},
+		{"flow", "[" + strings.Repeat(`{"a":"b","c":"d"},`, 1000) + "]"},
+	} {
+		b.Run(test.name, func(b *testing.B) {
+			data := []byte(test.input)
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				p := NewParser()
+				p.SetInputString(data)
+				var token Token
+				for token.Type != STREAM_END_TOKEN {
+					if err := p.Scan(&token); err != nil {
+						b.Fatal(err)
+					}
+				}
+			}
+		})
+	}
+}
+
+// A colon after a long sequence inserts key and block-mapping tokens
+// before the already queued sequence, even across block boundaries.
+func TestFlowKeyAcrossTokenBlocks(t *testing.T) {
+	n := tokenBlockSize + 1
+	input := "[" + strings.Repeat("a,", n-1) + "b]: result\n"
+	p := NewParser()
+	p.SetInputString([]byte(input))
+	check := func(want TokenType, value string) {
+		t.Helper()
+		var tok Token
+		if err := p.Scan(&tok); err != nil {
+			t.Fatal(err)
+		}
+		if tok.Type != want || string(tok.Value) != value {
+			t.Fatalf("got %v %q, want %v %q",
+				tok.Type, tok.Value, want, value)
+		}
+	}
+	check(STREAM_START_TOKEN, "")
+	check(BLOCK_MAPPING_START_TOKEN, "")
+	check(KEY_TOKEN, "")
+	check(FLOW_SEQUENCE_START_TOKEN, "")
+	for i := 0; i < n-1; i++ {
+		check(SCALAR_TOKEN, "a")
+		check(FLOW_ENTRY_TOKEN, "")
+	}
+	check(SCALAR_TOKEN, "b")
+	check(FLOW_SEQUENCE_END_TOKEN, "")
+	check(VALUE_TOKEN, "")
+	check(SCALAR_TOKEN, "result")
+	check(BLOCK_END_TOKEN, "")
+	check(STREAM_END_TOKEN, "")
 }
