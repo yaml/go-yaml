@@ -23,6 +23,89 @@ import (
 // in a natural order (numeric, then lexicographic).
 type keyList []reflect.Value
 
+// digitValue returns the decimal value of an ASCII or Unicode decimal digit.
+// Some Unicode ranges contain multiple consecutive sets of ten digits, so the
+// offset within the range is reduced modulo ten.
+func digitValue(r rune) (int, bool) {
+	if r >= '0' && r <= '9' {
+		return int(r - '0'), true
+	}
+
+	for _, block := range unicode.Digit.R16 {
+		if block.Stride == 1 && r >= rune(block.Lo) && r <= rune(block.Hi) {
+			return int((r - rune(block.Lo)) % 10), true
+		}
+	}
+	for _, block := range unicode.Digit.R32 {
+		if block.Stride == 1 && r >= rune(block.Lo) && r <= rune(block.Hi) {
+			return int((r - rune(block.Lo)) % 10), true
+		}
+	}
+	return 0, false
+}
+
+// compareDigitRuns compares runs without fixed-width arithmetic. It preserves
+// the existing leading-zero behavior: significant digits determine numeric
+// order, run length breaks numeric ties, and rune value is the final tie-break.
+// Unicode decimal digits from different scripts share their decimal value.
+func compareDigitRuns(ar, br []rune, i int) (less, equal bool) {
+	astart, bstart := i, i
+	for astart > 0 && unicode.IsDigit(ar[astart-1]) {
+		astart--
+	}
+	for bstart > 0 && unicode.IsDigit(br[bstart-1]) {
+		bstart--
+	}
+	ai, bi := astart, bstart
+	for ai < len(ar) && unicode.IsDigit(ar[ai]) {
+		ai++
+	}
+	for bi < len(br) && unicode.IsDigit(br[bi]) {
+		bi++
+	}
+
+	as, bs := astart, bstart
+	for as < ai {
+		if value, ok := digitValue(ar[as]); !ok || value != 0 {
+			break
+		}
+		as++
+	}
+	for bs < bi {
+		if value, ok := digitValue(br[bs]); !ok || value != 0 {
+			break
+		}
+		bs++
+	}
+
+	an, bn := ai-as, bi-bs
+	if an != bn {
+		return an < bn, false
+	}
+	for ax, bx := as, bs; ax < ai && bx < bi; ax, bx = ax+1, bx+1 {
+		av, aok := digitValue(ar[ax])
+		bv, bok := digitValue(br[bx])
+		if aok && bok && av != bv {
+			return av < bv, false
+		}
+		if !aok || !bok {
+			if ar[ax] != br[bx] {
+				return ar[ax] < br[bx], false
+			}
+		} else if av == bv {
+			continue
+		}
+	}
+
+	if ai-astart != bi-bstart {
+		return ai-astart < bi-bstart, false
+	}
+	if ar[i] != br[i] {
+		return ar[i] < br[i], false
+	}
+	return false, true
+}
+
 // Representer converts Go values to YAML node trees with configurable
 // formatting options.
 type Representer struct {
@@ -485,30 +568,9 @@ func (l keyList) Less(i, j int) bool {
 				return bl
 			}
 		}
-		var ai, bi int
-		var an, bn int64
-		if ar[i] == '0' || br[i] == '0' {
-			for j := i - 1; j >= 0 && unicode.IsDigit(ar[j]); j-- {
-				if ar[j] != '0' {
-					an = 1
-					bn = 1
-					break
-				}
-			}
+		if less, equal := compareDigitRuns(ar, br, i); !equal {
+			return less
 		}
-		for ai = i; ai < len(ar) && unicode.IsDigit(ar[ai]); ai++ {
-			an = an*10 + int64(ar[ai]-'0')
-		}
-		for bi = i; bi < len(br) && unicode.IsDigit(br[bi]); bi++ {
-			bn = bn*10 + int64(br[bi]-'0')
-		}
-		if an != bn {
-			return an < bn
-		}
-		if ai != bi {
-			return ai < bi
-		}
-		return ar[i] < br[i]
 	}
 	return len(ar) < len(br)
 }

@@ -270,70 +270,70 @@ func TestKeyListLessExistingCases(t *testing.T) {
 		"_",
 		"0",
 		"0.0",
+		"०", // 0 in Devanagari digits
+		"０", // 0 in Unicode Fullwidth
 		"00",
 		"000",
 		"1",
 		"1'7",
 		"1.1",
 		"1_00",
+		"١", // 1 in Arabic-Indic digits
+		"१", // 1 in Devanagari digits
+		"１", // 1 in Unicode Fullwidth
 		"01",
 		"2",
+		"٢", // 2 in Arabic-Indic digits
+		"२", // 2 in Devanagari digits
+		"２", // 2 in Unicode Fullwidth
+		"３", // 3 in Unicode Fullwidth
+		"４", // 4 in Unicode Fullwidth
 		"5",
+		"５", // 5 in Unicode Fullwidth
 		// ptr("5"), // pointer to string "5"
+		"６", // 6 in Unicode Fullwidth
 		"7B0aB00",
+		"７", // 7 in Unicode Fullwidth
+		"８", // 8 in Unicode Fullwidth
 		"9",
+		"９", // 9 in Unicode Fullwidth
+
 		"10",
+		"١٠", // 10 in Arabic-Indic digits
+		"१०", // 10 in Devanagari digits
+		"１０", // 10 in Unicode Fullwidth
 		"11",
+		"𝟏𝟏", // 11 in Mathematical bold digits (U+1D7CF)
+		"𝟙𝟙", // 11 in Mathematical double-struck digits (U+1D7D9)
+		"𝟣𝟣", // 11 in Mathematical sans-serif digits (U+1D7E3)
+		"𝟭𝟭", // 11 in Mathematical sans-serif bold digits (U+1D7ED)
+		"𝟷𝟷", // 11 in Mathematical monospace digits (U+1D7F7)
 		"20",
 		"20c",
+		"٢٠", // 20 in Arabic-Indic digits
+		"२०", // 20 in Devanagari digits
+		"２０", // 20 in Unicode Fullwidth
+		"٢١", // 21 in Arabic-Indic digits
+		"२१", // 21 in Devanagari digits
 		"90C22",
 		"99",
 		"099",
 		"0099",
 		"100",
 		"100ABC",
+
+		"١٠٠", // 100 in Arabic-Indic digits
+		"१००", // 100 in Devanagari digits
+		"１００", // 100 in Unicode Fullwidth
+		"١٢٣", // 123 in Arabic-Indic digits
+		"१२३", // 123 in Devanagari digits
+
 		"1000abc",             // alphanumeric string starting with a number
-		"١",                   // 1 in Arabic-Indic digits
-		"٢",                   // 2 in Arabic-Indic digits
-		"०",                   // 0 in Devanagari digits
-		"१",                   // 1 in Devanagari digits
-		"२",                   // 2 in Devanagari digits
-		"١٠",                  // 10 in Arabic-Indic digits
-		"١١",                  // 11 in Arabic-Indic digits
-		"٢٠",                  // 20 in Arabic-Indic digits
-		"٢١",                  // 21 in Arabic-Indic digits
-		"१०",                  // 10 in Devanagari digits
-		"११",                  // 11 in Devanagari digits
-		"२०",                  // 20 in Devanagari digits
-		"२१",                  // 21 in Devanagari digits
-		"０",                   // 0 in Unicode Fullwidth
-		"１",                   // 1 in Unicode Fullwidth
-		"２",                   // 2 in Unicode Fullwidth
-		"３",                   // 3 in Unicode Fullwidth
-		"４",                   // 4 in Unicode Fullwidth
-		"５",                   // 5 in Unicode Fullwidth
-		"６",                   // 6 in Unicode Fullwidth
-		"７",                   // 7 in Unicode Fullwidth
-		"８",                   // 8 in Unicode Fullwidth
-		"９",                   // 9 in Unicode Fullwidth
-		"١٠٠",                 // 100 in Arabic-Indic digits
-		"١٢٣",                 // 123 in Arabic-Indic digits
-		"१००",                 // 100 in Devanagari digits
-		"१२३",                 // 123 in Devanagari digits
-		"１０",                  // 10 in Unicode Fullwidth
-		"１１",                  // 11 in Unicode Fullwidth
-		"２０",                  // 20 in Unicode Fullwidth
-		"𝟏𝟏",                  // 11 in Mathematical bold digits (U+1D7CF)
-		"𝟙𝟙",                  // 11 in Mathematical double-struck digits (U+1D7D9)
-		"𝟣𝟣",                  // 11 in Mathematical sans-serif digits (U+1D7E3)
-		"𝟭𝟭",                  // 11 in Mathematical sans-serif bold digits (U+1D7ED)
-		"𝟷𝟷",                  // 11 in Mathematical monospace digits (U+1D7F7)
-		"１００",                 // 100 in Unicode Fullwidth
 		"9223372036854775807", // math.MaxInt64 in decimal string form
 
-		// "9223372036854775808", // anything larger than math.MaxInt64 in decimal string form
-		// "09223372036854775808", // same with zero padding
-		// "22222222222222221129", // large number beyond int64 range
+		"9223372036854775808",  // anything larger than math.MaxInt64 in decimal string form
+		"09223372036854775808", // same with zero padding
+		"22222222222222221129", // large number beyond int64 range
 
 		"A",
 		"A ",

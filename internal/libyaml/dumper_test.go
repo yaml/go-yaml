@@ -3,6 +3,7 @@
 package libyaml
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -84,4 +85,28 @@ func TestDumpWithAllDocuments_NonSlice(t *testing.T) {
 	_, err := Dump(single, WithAllDocuments())
 	assert.NotNil(t, err)
 	assert.ErrorMatches(t, ".*WithAllDocuments requires a slice input.*", err)
+}
+
+// TestDumpMapKeyOrder tests that the order of keys in the dumped YAML remains consistent across multiple dumps.
+func TestDumpMapKeyOrder(t *testing.T) {
+	m := make(map[string]int)
+	for _, key := range []string{
+		")", "-1", "0", "1.1", "1", "1'7", "7B0aB00", "20c", "90C22",
+		"22222222222222221129", strings.Repeat("9", 100),
+	} {
+		m[key] = 0
+	}
+	want, err := Dump(m)
+	if err != nil {
+		t.Fatalf("Dump failed: %v", err)
+	}
+	for iter := 0; iter < 1000; iter++ {
+		got, err := Dump(m)
+		if err != nil {
+			t.Fatalf("Dump failed at iteration %d: %v", iter, err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Fatalf("Dump output changed at iteration %d: got %q, want %q", iter, got, want)
+		}
+	}
 }
