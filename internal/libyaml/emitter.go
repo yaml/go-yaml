@@ -1636,6 +1636,17 @@ func (emitter *Emitter) selectScalarStyle(event *Event) error {
 		style = DOUBLE_QUOTED_SCALAR_STYLE
 	}
 
+	if style == PLAIN_SCALAR_STYLE && no_tag && event.Implicit &&
+		len(emitter.scalar_data.value) == 0 &&
+		(emitter.flow_level > 0 || emitter.simple_key_context) {
+		// An empty plain scalar is a null.
+		// It can't be written empty here, and quoting it would turn it
+		// into an empty string, so write the null out.
+		if err := emitter.analyzeScalar([]byte("null")); err != nil {
+			return err
+		}
+	}
+
 	if style == PLAIN_SCALAR_STYLE {
 		if emitter.flow_level > 0 && !emitter.scalar_data.flow_plain_allowed ||
 			emitter.flow_level == 0 && !emitter.scalar_data.block_plain_allowed {
