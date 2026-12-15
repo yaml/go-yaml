@@ -43,3 +43,144 @@
     ---
     !e!thing value
     ...
+
+- name: Omitted entry retains nested footer through positioned tokens
+  cmd: |
+    printf 'root:\n  items:\n    - #item\n    #post\nkey: v\n' |
+      go-yaml -T | go-yaml --from token -n
+  out: |
+    mapping:
+    - plain: root
+    - mapping:
+      - foot: '#post'
+        plain: items
+      - sequence:
+        - line: '#item'
+          plain: ''
+    - plain: key
+    - plain: v
+
+- name: Omitted entry retains comment order between entries
+  cmd: |
+    printf '%s\n' '- # a' '# barrier' '- # b' '- val' |
+      go-yaml -Y | sed -n 's/^[^#]*\(#.*\)$/\1/p'
+  out: |
+    # a
+    # barrier
+    # b
+
+- name: Omitted entry retains leading comment order
+  cmd: |
+    printf '%s\n' '# prev' '- # item' |
+      go-yaml -Y | sed -n 's/^[^#]*\(#.*\)$/\1/p'
+  out: |
+    # prev
+    # item
+
+- name: Omitted entry retains sibling head through unpositioned tokens
+  cmd: |
+    printf '%s\n' '-' '# next' '- text' |
+      go-yaml -t | go-yaml --from token -n
+  out: |
+    sequence:
+    - plain: ''
+    - head: '# next'
+      plain: text
+
+- name: Omitted entry retains sibling head with unpositioned comment
+  cmd: |
+    printf '%s\n' '-' '# next' '- text' |
+      go-yaml -T | sed "/token: COMMENT/s/, pos: '[^']*'//" |
+      go-yaml --from token -n
+  out: |
+    sequence:
+    - plain: ''
+    - head: '# next'
+      plain: text
+
+- name: Omitted entry retains sibling head with unpositioned dash
+  cmd: |
+    go-yaml --from token -n <<'TOKENS'
+    - {token: STREAM-START, encoding: UTF-8, pos: '1:1'}
+    - {token: BLOCK-SEQUENCE-START, pos: '1:1'}
+    - {token: BLOCK-ENTRY}
+    - {token: COMMENT, head: '# next', pos: '1:4'}
+    - {token: BLOCK-ENTRY, pos: '2:1-2'}
+    - {token: SCALAR, value: text, pos: '2:3-7'}
+    - {token: BLOCK-END, pos: '3:1'}
+    - {token: STREAM-END, pos: '3:1'}
+    TOKENS
+  out: |
+    sequence:
+    - plain: ''
+    - head: '# next'
+      plain: text
+
+- name: Omitted entry retains every field of an edited comment token
+  cmd: |
+    go-yaml --from token -e -l \
+      <<'TOKENS' | sed -nE 's/^  (head|line|foot): (.*)$/\2/p' | sort
+    - {token: STREAM-START, encoding: UTF-8, pos: '1:1'}
+    - {token: BLOCK-SEQUENCE-START, pos: '1:1'}
+    - {token: BLOCK-ENTRY, pos: '1:1-2'}
+    - token: COMMENT
+      line: '# same'
+      head: '# next'
+      foot: '# end'
+      pos: '1:4-2'
+    - {token: BLOCK-ENTRY, pos: '2:1-2'}
+    - {token: SCALAR, value: text, pos: '2:3-7'}
+    - {token: BLOCK-END, pos: '3:1'}
+    - {token: STREAM-END, pos: '3:1'}
+    TOKENS
+  out: |
+    '# end'
+    '# next'
+    '# same'
+
+- name: Omitted entry retains nested footer through older positioned tokens
+  cmd: |
+    go-yaml --from token -n <<'TOKENS'
+    - {token: STREAM-START, encoding: UTF-8, pos: '1:1'}
+    - {token: BLOCK-MAPPING-START, pos: '1:1'}
+    - {token: KEY, pos: '1:1'}
+    - {token: SCALAR, value: root, pos: '1:1-5'}
+    - {token: VALUE, pos: '1:5-6'}
+    - {token: BLOCK-MAPPING-START, pos: '2:3'}
+    - {token: KEY, pos: '2:3'}
+    - {token: SCALAR, value: items, pos: '2:3-8'}
+    - {token: VALUE, pos: '2:8-9'}
+    - {token: COMMENT, foot: "#item\n#post", pos: '3:8-4:2'}
+    - {token: BLOCK-SEQUENCE-START, pos: '3:5'}
+    - {token: BLOCK-ENTRY, pos: '3:5-6'}
+    - {token: BLOCK-END, pos: '3:6'}
+    - {token: BLOCK-END, pos: '3:6'}
+    - {token: KEY, pos: '5:1'}
+    - {token: SCALAR, value: key, pos: '5:1-4'}
+    - {token: VALUE, pos: '5:4-5'}
+    - {token: SCALAR, value: v, pos: '5:6-7'}
+    - {token: BLOCK-END, pos: '6:1'}
+    - {token: STREAM-END, pos: '6:1'}
+    TOKENS
+  out: |
+    mapping:
+    - plain: root
+    - mapping:
+      - foot: '#post'
+        plain: items
+      - sequence:
+        - line: '#item'
+          plain: ''
+    - plain: key
+    - plain: v
+
+- name: Omitted entry uses available positions with an unrelated position absent
+  cmd: |
+    printf '%s\n' '- # same' '- text' |
+      go-yaml -T | sed "/token: STREAM-START/s/, pos: '[^']*'//" |
+      go-yaml --from token -n
+  out: |
+    sequence:
+    - line: '# same'
+      plain: ''
+    - plain: text

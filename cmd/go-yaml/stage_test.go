@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"go.yaml.in/yaml/v4"
+	"go.yaml.in/yaml/v4/internal/libyaml"
 )
 
 func TestDetailedNodeContractKey(t *testing.T) {
@@ -115,6 +116,57 @@ func TestLongEventFormatting(t *testing.T) {
 		if err != nil || string(output) != "foo: bar\n" {
 			t.Fatalf("event round trip failed: %s (error: %v)", output, err)
 		}
+	}
+}
+
+func TestOmittedEntryTokenComments(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		line string
+	}{
+		{name: "explicit line", line: "# same"},
+		{name: "ambiguous head and foot"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tokens, comments, err := tokenContractToLibyaml([]*TokenInfo{
+				{Token: "STREAM-START", Encoding: "UTF-8", Pos: "1:1"},
+				{Token: "BLOCK-SEQUENCE-START", Pos: "1:1"},
+				{Token: "BLOCK-ENTRY", Pos: "1:1-2"},
+				{
+					Token: "COMMENT", Pos: "1:4-2",
+					Head: "# next", Line: tc.line, Foot: "# end",
+				},
+				{Token: "BLOCK-ENTRY", Pos: "2:1-2"},
+				{Token: "SCALAR", Value: "text", Pos: "2:3-7"},
+				{Token: "BLOCK-END", Pos: "3:1"},
+				{Token: "STREAM-END", Pos: "3:1"},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			events, err := parseTokenStream(tokens, comments)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var scalars []libyaml.Event
+			for _, event := range events {
+				if event.Type == libyaml.SCALAR_EVENT {
+					scalars = append(scalars, event)
+				}
+			}
+			if len(scalars) != 2 {
+				t.Fatalf("expected two scalars, got %d", len(scalars))
+			}
+			empty, text := scalars[0], scalars[1]
+			if len(empty.Value) != 0 || string(empty.LineComment) != tc.line ||
+				len(empty.HeadComment) != 0 || len(empty.FootComment) != 0 {
+				t.Errorf("unexpected omitted entry: %+v", empty)
+			}
+			if string(text.Value) != "text" || string(text.HeadComment) != "# next" ||
+				string(text.FootComment) != "# end" || len(text.LineComment) != 0 {
+				t.Errorf("unexpected text entry: %+v", text)
+			}
+		})
 	}
 }
 

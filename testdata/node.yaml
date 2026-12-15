@@ -2522,6 +2522,293 @@
         - {kind: Scalar, tag: '!!null', text: '~'}
         - {kind: Scalar, tag: '!!null', text: ''}
 
+- node-test:
+    name: omitted entry line comments
+    yaml: |
+      - # first
+      - # second
+    roundtrip: true
+    node:
+      kind: Document
+      content:
+      - kind: Sequence
+        content:
+        - {kind: Scalar, tag: '!!null', line: '# first'}
+        - {kind: Scalar, tag: '!!null', line: '# second'}
+
+- node-test:
+    name: omitted entry in an indented sequence
+    yaml: |
+      items:
+        - # first
+        - # second
+    encode: false
+    node:
+      kind: Document
+      content:
+      - kind: Mapping
+        content:
+        - {kind: Scalar, text: items}
+        - kind: Sequence
+          content:
+          - {kind: Scalar, tag: '!!null', line: '# first'}
+          - {kind: Scalar, tag: '!!null', line: '# second'}
+
+- node-test:
+    name: omitted entry before another mapping key
+    yaml: |
+      items:
+      - # only
+      next: value
+    encode: false
+    node:
+      kind: Document
+      content:
+      - kind: Mapping
+        content:
+        - {kind: Scalar, text: items}
+        - kind: Sequence
+          content:
+          - {kind: Scalar, tag: '!!null', line: '# only'}
+        - {kind: Scalar, text: next}
+        - {kind: Scalar, text: value}
+
+- node-test:
+    name: omitted entry before a sibling head comment
+    yaml: |
+      - # item
+      # next head
+      - ~ # explicit
+      -
+    roundtrip: true
+    node:
+      kind: Document
+      content:
+      - kind: Sequence
+        content:
+        - {kind: Scalar, tag: '!!null', line: '# item'}
+        - kind: Scalar
+          tag: '!!null'
+          text: '~'
+          head: '# next head'
+          line: '# explicit'
+        - {kind: Scalar, tag: '!!null'}
+
+- node-test:
+    name: omitted entry before a document footer
+    yaml: |
+      items:
+        - # item
+
+      # footer
+    encode: false
+    node:
+      kind: Document
+      foot: '# footer'
+      content:
+      - kind: Mapping
+        content:
+        - {kind: Scalar, text: items}
+        - kind: Sequence
+          content:
+          - {kind: Scalar, tag: '!!null', line: '# item'}
+
+- node-test:
+    name: omitted entry with a nested footer
+    yaml: |
+      root:
+        items:
+          - #item
+          #post
+      key: v
+    encode: false
+    node:
+      kind: Document
+      content:
+      - kind: Mapping
+        content:
+        - {kind: Scalar, text: root}
+        - kind: Mapping
+          content:
+          - {kind: Scalar, text: items, foot: '#post'}
+          - kind: Sequence
+            content:
+            - {kind: Scalar, tag: '!!null', line: '#item'}
+        - {kind: Scalar, text: key}
+        - {kind: Scalar, text: v}
+
+- node-test:
+    name: omitted entry retains a head between items
+    yaml: |
+      - # a
+      # barrier
+      - # b
+      - val
+    roundtrip: true
+    node:
+      kind: Document
+      content:
+      - kind: Sequence
+        content:
+        - {kind: Scalar, tag: '!!null', line: '# a'}
+        - {kind: Scalar, tag: '!!null', head: '# barrier', line: '# b'}
+        - {kind: Scalar, text: val}
+
+- node-test:
+    name: omitted entry retains a leading head
+    yaml: |
+      # prev
+      - # item
+    roundtrip: true
+    node:
+      kind: Document
+      content:
+      - kind: Sequence
+        content:
+        - {kind: Scalar, tag: '!!null', head: '# prev', line: '# item'}
+
+- node-test:
+    name: omitted entry retains a head in a nested sequence
+    yaml: |
+      items:
+        - # a
+        # barrier
+        - # b
+    roundtrip: true
+    node:
+      kind: Document
+      content:
+      - kind: Mapping
+        content:
+        - {kind: Scalar, text: items}
+        - kind: Sequence
+          content:
+          - {kind: Scalar, tag: '!!null', line: '# a'}
+          - {kind: Scalar, tag: '!!null', head: '# barrier', line: '# b'}
+
+- node-test:
+    name: omitted entry preserves a grouped head suffix
+    yaml: |
+      - # item
+        # post
+
+      - val
+    encode: false
+    node:
+      kind: Document
+      content:
+      - kind: Sequence
+        content:
+        - {kind: Scalar, tag: '!!null', line: '# item'}
+        - kind: Scalar
+          text: val
+          head: "# post\n"
+
+- node-test:
+    name: omitted entry without a final newline
+    yaml: |-
+      - # final
+    encode: false
+    node:
+      kind: Document
+      content:
+      - kind: Sequence
+        content:
+        - {kind: Scalar, tag: '!!null', line: '# final'}
+
+- node-test:
+    name: omitted entry control with materialized children
+    yaml: |
+      - # scalar head
+        value
+      - # mapping head
+        child: v
+      - # sequence head
+        - v
+    encode: false
+    node:
+      kind: Document
+      content:
+      - kind: Sequence
+        content:
+        - {kind: Scalar, text: value, head: '# scalar head'}
+        - kind: Mapping
+          content:
+          - {kind: Scalar, text: child, head: '# mapping head'}
+          - {kind: Scalar, text: v}
+        - kind: Sequence
+          content:
+          - {kind: Scalar, text: v, head: '# sequence head'}
+
+- node-test:
+    name: omitted entry control with a block mapping
+    yaml: |
+      a: # key
+      b: x
+    roundtrip: true
+    node:
+      kind: Document
+      content:
+      - kind: Mapping
+        content:
+        - {kind: Scalar, text: a, line: '# key'}
+        - {kind: Scalar, tag: '!!null'}
+        - {kind: Scalar, text: b}
+        - {kind: Scalar, text: x}
+
+- node-test:
+    name: omitted entry control with a flow mapping
+    yaml: |
+      {empty: , : val} # map
+    encode: false
+    node:
+      kind: Document
+      content:
+      - kind: Mapping
+        style: Flow
+        line: '# map'
+        content:
+        - {kind: Scalar, text: empty}
+        - {kind: Scalar, tag: '!!null'}
+        - {kind: Scalar, tag: '!!null'}
+        - {kind: Scalar, text: val}
+
+- node-test:
+    name: omitted entry control with a flow sequence
+    yaml: |
+      [x: , : y] # seq
+    encode: false
+    node:
+      kind: Document
+      content:
+      - kind: Sequence
+        style: Flow
+        line: '# seq'
+        content:
+        - kind: Mapping
+          style: Flow
+          content:
+          - {kind: Scalar, text: x}
+          - {kind: Scalar, tag: '!!null'}
+        - kind: Mapping
+          style: Flow
+          content:
+          - {kind: Scalar, tag: '!!null'}
+          - {kind: Scalar, text: 'y'}
+
+- node-test:
+    name: omitted entry control with an empty document
+    yaml: |
+      ---
+      # only
+      ...
+    encode: false
+    node:
+      kind: Document
+      foot: '# only'
+      content:
+      - {kind: Scalar, tag: '!!null'}
+
 # Mix of inline and block in same document
 - node-test:
     name: block mapping then flow mapping
