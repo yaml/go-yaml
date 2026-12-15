@@ -456,6 +456,14 @@ func (l keyList) Less(i, j int) bool {
 	af, aok := keyFloat(a)
 	bf, bok := keyFloat(b)
 	if aok && bok {
+		aNaN := math.IsNaN(af)
+		bNaN := math.IsNaN(bf)
+		if aNaN != bNaN {
+			return aNaN
+		}
+		if aNaN {
+			return ak < bk
+		}
 		if af != bf {
 			return af < bf
 		}
