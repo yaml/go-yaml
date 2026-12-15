@@ -226,7 +226,7 @@ func TestKeyListLessExistingCases(t *testing.T) {
 		-1.1,
 		-1,
 		false,
-		// math.Copysign(0, -1),
+		math.Copysign(0, -1),
 		0.0,
 		true,
 
