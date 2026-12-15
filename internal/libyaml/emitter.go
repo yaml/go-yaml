@@ -938,6 +938,18 @@ func (emitter *Emitter) emitBlockMappingValue(event *Event, simple bool) error {
 				emitter.LineComment = emitter.key_line_comment
 				emitter.key_line_comment = nil
 			}
+		} else if emitter.checkEmptySequence() || emitter.checkEmptyMapping() {
+			// An empty collection is written as "[]" or "{}" on the
+			// key's line, not as an indented block. Writing the
+			// comment now would push the indicators to the start of
+			// the next line, so hand it to the END event, which
+			// writes it after the closing indicator. As for a scalar,
+			// a line comment of the collection itself wins.
+			end := &emitter.events[emitter.events_head+1]
+			if len(end.LineComment) == 0 {
+				end.LineComment = emitter.key_line_comment
+			}
+			emitter.key_line_comment = nil
 		} else if event.SequenceStyle() != FLOW_SEQUENCE_STYLE &&
 			(event.Type == MAPPING_START_EVENT || event.Type == SEQUENCE_START_EVENT) {
 			// An indented block follows, so write the comment
