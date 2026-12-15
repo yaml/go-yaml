@@ -231,8 +231,8 @@ func TestKeyListLessExistingCases(t *testing.T) {
 		true,
 
 		int(1),
-		// ptr(int(1)),
-		// ptr(ptr(int(1))),
+		ptr(int(1)),
+		ptr(ptr(int(1))),
 		int8(1),
 		uint(1),
 		1.1,
@@ -242,8 +242,8 @@ func TestKeyListLessExistingCases(t *testing.T) {
 		uint64(2),
 		float64(2.25),
 		int(5),
-		// ptr(5),      // pointer to int 5
-		// ptr(ptr(5)), // pointer to int 5
+		ptr(5),      // pointer to int 5
+		ptr(ptr(5)), // pointer to int 5
 		int(10),
 		int32(10),
 		int64(20),
@@ -279,7 +279,7 @@ func TestKeyListLessExistingCases(t *testing.T) {
 		"01",
 		"2",
 		"5",
-		// ptr("5"), // pointer to string "5"
+		ptr("5"), // pointer to string "5"
 		"7B0aB00",
 		"9",
 		"10",

@@ -445,11 +445,25 @@ func (l keyList) Less(i, j int) bool {
 	b := l[j]
 	ak := a.Kind()
 	bk := b.Kind()
-	for (ak == reflect.Interface || ak == reflect.Pointer) && !a.IsNil() {
+	aPointerDepth := 0
+	for ak == reflect.Interface || ak == reflect.Pointer {
+		if ak == reflect.Pointer {
+			aPointerDepth++
+		}
+		if a.IsNil() {
+			break
+		}
 		a = a.Elem()
 		ak = a.Kind()
 	}
-	for (bk == reflect.Interface || bk == reflect.Pointer) && !b.IsNil() {
+	bPointerDepth := 0
+	for bk == reflect.Interface || bk == reflect.Pointer {
+		if bk == reflect.Pointer {
+			bPointerDepth++
+		}
+		if b.IsNil() {
+			break
+		}
 		b = b.Elem()
 		bk = b.Kind()
 	}
@@ -462,7 +476,10 @@ func (l keyList) Less(i, j int) bool {
 			return aNaN
 		}
 		if aNaN {
-			return ak < bk
+			if ak != bk {
+				return ak < bk
+			}
+			return aPointerDepth < bPointerDepth
 		}
 		if af != bf {
 			return af < bf
@@ -473,10 +490,19 @@ func (l keyList) Less(i, j int) bool {
 		if af == 0 && math.Signbit(af) != math.Signbit(bf) {
 			return math.Signbit(af)
 		}
-		return numLess(a, b)
+		if numLess(a, b) {
+			return true
+		}
+		if numLess(b, a) {
+			return false
+		}
+		return aPointerDepth < bPointerDepth
 	}
 	if ak != reflect.String || bk != reflect.String {
-		return ak < bk
+		if ak != bk {
+			return ak < bk
+		}
+		return aPointerDepth < bPointerDepth
 	}
 	ar, br := []rune(a.String()), []rune(b.String())
 	digits := false
@@ -552,7 +578,10 @@ func (l keyList) Less(i, j int) bool {
 		}
 		return ar[i] < br[i]
 	}
-	return len(ar) < len(br)
+	if len(ar) != len(br) {
+		return len(ar) < len(br)
+	}
+	return aPointerDepth < bPointerDepth
 }
 
 // keyFloat returns a float value for v if it is a number/bool
