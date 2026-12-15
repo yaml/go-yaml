@@ -470,6 +470,9 @@ func (l keyList) Less(i, j int) bool {
 		if ak != bk {
 			return ak < bk
 		}
+		if af == 0 && math.Signbit(af) != math.Signbit(bf) {
+			return math.Signbit(af)
+		}
 		return numLess(a, b)
 	}
 	if ak != reflect.String || bk != reflect.String {
