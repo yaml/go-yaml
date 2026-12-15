@@ -945,6 +945,17 @@ func (parser *Parser) fetchNextToken() (err error) {
 		return parser.fetchDocumentIndicator(DOCUMENT_END_TOKEN)
 	}
 
+	// Inside a flow collection, a token that starts a line must be indented
+	// more than the enclosing block collection. Closing brackets are exempt
+	// because the emitter writes them at the parent's indentation.
+	if parser.flow_level > 0 && parser.newlines > 0 &&
+		parser.indent >= 1 && parser.mark.Column <= parser.indent &&
+		buf[pos] != ']' && buf[pos] != '}' {
+		return parser.formatScannerError(
+			"found a flow collection line that is not indented enough",
+			parser.mark)
+	}
+
 	comment_mark := parser.mark
 	if len(parser.tokens) > 0 && (parser.flow_level == 0 && buf[pos] == ':' || parser.flow_level > 0 && buf[pos] == ',') {
 		// Associate any following comments with the prior token.
@@ -2330,6 +2341,7 @@ func (parser *Parser) scanFlowScalar(token *Token, single bool) error {
 
 	// Consume the content of the quoted scalar.
 	var s, leading_break, trailing_breaks, whitespaces []byte
+	line_start := false
 	for {
 		// Check that there are no document indicators at the beginning
 		// of the line.
@@ -2355,6 +2367,13 @@ func (parser *Parser) scanFlowScalar(token *Token, single bool) error {
 		if isZeroChar(parser.buffer, parser.buffer_pos) {
 			return parser.formatScannerErrorContext("while scanning a quoted scalar", start_mark,
 				"found unexpected end of stream", parser.mark)
+		}
+
+		// A continuation line must be indented more than the enclosing
+		// block collection.
+		if line_start && parser.indent >= 1 && parser.mark.Column <= parser.indent {
+			return parser.formatScannerErrorContext("while scanning a quoted scalar", start_mark,
+				"found a continuation line that is not indented enough", parser.mark)
 		}
 
 		// Consume non-blank characters.
@@ -2567,6 +2586,7 @@ func (parser *Parser) scanFlowScalar(token *Token, single bool) error {
 			s = append(s, whitespaces...)
 			whitespaces = whitespaces[:0]
 		}
+		line_start = leading_blanks
 	}
 
 	// Eat the right quote.
