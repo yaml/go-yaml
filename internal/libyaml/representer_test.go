@@ -215,8 +215,8 @@ func TestKeyListLessExistingCases(t *testing.T) {
 
 	// this list should be ordered according to the keyList.Less function
 	rawKeys := []any{
-		// math.NaN(),
 		nil,
+		math.NaN(),
 		math.Inf(-1),
 		-100,
 		-20,
