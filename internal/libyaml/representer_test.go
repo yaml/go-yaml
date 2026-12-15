@@ -413,14 +413,14 @@ func TestKeyListLessExistingCases(t *testing.T) {
 		"7242628",
 		"7242629",
 		"𝟡𝟡𝟡𝟡𝟡𝟡𝟡𝟡𝟡𝟡𝟡𝟡𝟡𝟡",
-		// "𝟡𝟡𝟡𝟡𝟡𝟡𝟡𝟡𝟡𝟡𝟡𝟡𝟡𝟡𝟡", // this one exceeds int64 range
+		"𝟡𝟡𝟡𝟡𝟡𝟡𝟡𝟡𝟡𝟡𝟡𝟡𝟡𝟡𝟡", // this one exceeds int64 range
 		"9223372036854775807", // math.MaxInt64 in decimal string form
 
-		// "9223372036854775808", // anything larger than math.MaxInt64 in decimal string form
-		// "09223372036854775808", // same with zero padding
-		// "10000000000000000000x", // overflowing digit run with a suffix
-		// "10000000000000000001",  // overflowing digit run without a suffix
-		// "22222222222222221129", // large number beyond int64 range
+		"9223372036854775808",   // anything larger than math.MaxInt64 in decimal string form
+		"09223372036854775808",  // same with zero padding
+		"10000000000000000000x", // overflowing digit run with a suffix
+		"10000000000000000001",  // overflowing digit run without a suffix
+		"22222222222222221129",  // large number beyond int64 range
 
 		"A",
 		"A ",
