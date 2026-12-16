@@ -125,3 +125,90 @@ func runEmitWriterTest(t *testing.T, tc TestCase) {
 			"output should contain %q, got %q", expected, result)
 	}
 }
+
+// TestEmitterInvalidUTF8DoesNotPanic validates emitter behavior when callers
+// construct events directly with malformed UTF-8. YAML parsed by this library
+// is decoded into Unicode first, so it cannot produce these malformed bytes.
+func TestEmitterInvalidUTF8DoesNotPanic(t *testing.T) {
+	type testCase struct {
+		name              string
+		event             Event
+		expectedError     string
+		unicode           bool
+		expectEmptyOutput bool
+	}
+
+	var cases []testCase
+	for name, malformed := range map[string]struct {
+		value         []byte
+		expectedError string
+	}{
+		"invalid continuation octet from 0x80-0xBF block": {[]byte{0x80}, "invalid leading UTF-8 octet"},
+		"invalid leading octet from 0xF8-0xFF block":      {[]byte{0xFF}, "invalid leading UTF-8 octet"},
+		"Incomplete 2-byte UTF-8 sequence":                {[]byte{0xC2}, "incomplete UTF-8 octet sequence"},
+		"Incomplete 3-byte UTF-8 sequence (0xE2)":         {[]byte{0xE2}, "incomplete UTF-8 octet sequence"},
+		"Incomplete 3-byte UTF-8 sequence (0xEE)":         {[]byte{0xEE}, "incomplete UTF-8 octet sequence"},
+		"Incomplete 3-byte UTF-8 sequence (0xEF)":         {[]byte{0xEF}, "incomplete UTF-8 octet sequence"},
+		"Incomplete 4-byte UTF-8 sequence":                {[]byte{0xF0}, "incomplete UTF-8 octet sequence"},
+		"truncated BOM sequence":                          {[]byte{0xEF, 0xBB}, "incomplete UTF-8 octet sequence"},
+	} {
+		for styleName, style := range map[string]ScalarStyle{
+			"plain":         PLAIN_SCALAR_STYLE,
+			"double-quoted": DOUBLE_QUOTED_SCALAR_STYLE,
+		} {
+			cases = append(cases, testCase{
+				name:              "scalar/" + name + "/" + styleName,
+				event:             NewScalarEvent(nil, nil, malformed.value, true, false, style),
+				expectedError:     malformed.expectedError,
+				unicode:           true,
+				expectEmptyOutput: true,
+			})
+		}
+	}
+
+	for name, malformed := range map[string][]byte{
+		"invalid continuation octet from 0x80-0xBF block": {0x80},
+		"invalid leading octet from 0xF8-0xFF block":      {0xFF},
+	} {
+		tag := NewScalarEvent(nil, malformed, []byte("value"), false, false, PLAIN_SCALAR_STYLE)
+		cases = append(cases, testCase{
+			name:          "tag/" + name,
+			event:         tag,
+			expectedError: "invalid leading UTF-8 octet",
+		})
+
+		comment := NewScalarEvent(nil, nil, []byte("value"), true, true, PLAIN_SCALAR_STYLE)
+		comment.HeadComment = malformed
+		cases = append(cases, testCase{
+			name:          "comment/" + name,
+			event:         comment,
+			expectedError: "invalid leading UTF-8 octet",
+		})
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if r := recover(); r != nil {
+					t.Errorf("panic: %v", r)
+				}
+			}()
+			emitter := NewEmitter()
+			var output []byte
+			emitter.SetOutputString(&output)
+			emitter.SetUnicode(tc.unicode)
+
+			streamStart := NewStreamStartEvent(UTF8_ENCODING)
+			assert.NoError(t, emitter.Emit(&streamStart))
+			documentStart := NewDocumentStartEvent(nil, nil, true)
+			assert.NoError(t, emitter.Emit(&documentStart))
+
+			err := emitter.Emit(&tc.event)
+			assert.ErrorMatches(t, tc.expectedError, err)
+			if tc.expectEmptyOutput {
+				assert.Equal(t, "", string(output))
+			}
+		})
+	}
+}
