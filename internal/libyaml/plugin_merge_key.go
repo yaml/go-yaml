@@ -236,24 +236,32 @@ func (c *Constructor) checkMappingKeys(n *Node) bool {
 		return true
 	}
 	nerrs := len(c.TypeErrors)
+	seen := make(map[struct {
+		kind  Kind
+		value string
+	}]*Node, len(n.Content)/2)
 	for i := 0; i < len(n.Content); i += 2 {
-		ni := n.Content[i]
-		for j := i + 2; j < len(n.Content); j += 2 {
-			nj := n.Content[j]
-			merges := !c.mergeConfig.Disable && isMerge(ni) && isMerge(nj)
-			if merges && c.mergeConfig.Multiple == "combine" {
-				continue
-			}
-			if !c.UniqueKeys && !(merges && c.mergeConfig.Multiple == "error") {
-				continue
-			}
-			if ni.Kind == nj.Kind && ni.Value == nj.Value {
-				c.TypeErrors = append(c.TypeErrors, c.formatConstructorError(
-					fmt.Errorf("mapping key %#v already defined at line %d", nj.Value, ni.Line),
-					Mark{Line: nj.Line, Column: nj.Column},
-				))
-			}
+		nj := n.Content[i]
+		key := struct {
+			kind  Kind
+			value string
+		}{nj.Kind, nj.Value}
+		ni, ok := seen[key]
+		if !ok {
+			seen[key] = nj
+			continue
 		}
+		merges := !c.mergeConfig.Disable && isMerge(ni) && isMerge(nj)
+		if merges && c.mergeConfig.Multiple == "combine" {
+			continue
+		}
+		if !c.UniqueKeys && !(merges && c.mergeConfig.Multiple == "error") {
+			continue
+		}
+		c.TypeErrors = append(c.TypeErrors, c.formatConstructorError(
+			fmt.Errorf("mapping key %#v already defined at line %d", nj.Value, ni.Line),
+			Mark{Line: nj.Line, Column: nj.Column},
+		))
 	}
 	return len(c.TypeErrors) == nerrs
 }
