@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"unicode/utf8"
 )
 
 // WriteHandler is called when the [Emitter] needs to flush the accumulated
@@ -1332,12 +1333,17 @@ func (emitter *Emitter) analyzeTagDirective(tag_directive *TagDirective) error {
 			Message: "tag handle must end with '!'",
 		}
 	}
-	for i := 1; i < len(handle)-1; i += width(handle[i]) {
+	for i := 1; i < len(handle)-1; {
+		w, err := getUTF8CharacterWidth(handle, i)
+		if err != nil {
+			return err
+		}
 		if !isAlpha(handle, i) {
 			return EmitterError{
 				Message: "tag handle must contain alphanumerical characters only",
 			}
 		}
+		i += w
 	}
 	if len(prefix) == 0 {
 		return EmitterError{
@@ -1358,7 +1364,11 @@ func (emitter *Emitter) analyzeAnchor(anchor []byte, alias bool) error {
 			Message: problem,
 		}
 	}
-	for i := 0; i < len(anchor); i += width(anchor[i]) {
+	for i := 0; i < len(anchor); {
+		w, err := getUTF8CharacterWidth(anchor, i)
+		if err != nil {
+			return err
+		}
 		if !isAnchorChar(anchor, i) ||
 			(isColon(anchor, i) && i+1 == len(anchor)) {
 			problem := "anchor value must contain valid characters only"
@@ -1369,6 +1379,7 @@ func (emitter *Emitter) analyzeAnchor(anchor []byte, alias bool) error {
 				Message: problem,
 			}
 		}
+		i += w
 	}
 	emitter.anchor_data.anchor = anchor
 	emitter.anchor_data.alias = alias
@@ -1434,7 +1445,11 @@ func (emitter *Emitter) analyzeScalar(value []byte) error {
 
 	preceded_by_whitespace = true
 	for i, w := 0, 0; i < len(value); i += w {
-		w = width(value[i])
+		var err error
+		w, err = getUTF8CharacterWidth(value, i)
+		if err != nil {
+			return err
+		}
 		followed_by_whitespace = i+w >= len(value) || isBlank(value, i+w)
 
 		if i == 0 {
@@ -1480,7 +1495,11 @@ func (emitter *Emitter) analyzeScalar(value []byte) error {
 			if i == 0 {
 				leading_space = true
 			}
-			if i+width(value[i]) == len(value) {
+			w, err := getUTF8CharacterWidth(value, i)
+			if err != nil {
+				return err
+			}
+			if i+w == len(value) {
 				trailing_space = true
 			}
 			if previous_break {
@@ -1493,7 +1512,11 @@ func (emitter *Emitter) analyzeScalar(value []byte) error {
 			if i == 0 {
 				leading_break = true
 			}
-			if i+width(value[i]) == len(value) {
+			w, err := getUTF8CharacterWidth(value, i)
+			if err != nil {
+				return err
+			}
+			if i+w == len(value) {
 				trailing_break = true
 			}
 			if previous_space {
@@ -1792,7 +1815,10 @@ func (emitter *Emitter) writeTagContent(value []byte, need_whitespace bool) erro
 				return err
 			}
 		} else {
-			w := width(value[i])
+			w, err := getUTF8CharacterWidth(value, i)
+			if err != nil {
+				return err
+			}
 			for k := 0; k < w; k++ {
 				octet := value[i]
 				i++
@@ -1846,7 +1872,11 @@ func (emitter *Emitter) writePlainScalar(value []byte, allow_breaks bool) error 
 				if err := emitter.writeIndent(); err != nil {
 					return err
 				}
-				i += width(value[i])
+				w, err := getUTF8CharacterWidth(value, i)
+				if err != nil {
+					return err
+				}
+				i += w
 			} else {
 				if err := emitter.write(value, &i); err != nil {
 					return err
@@ -1906,7 +1936,11 @@ func (emitter *Emitter) writeSingleQuotedScalar(value []byte, allow_breaks bool)
 				if err := emitter.writeIndent(); err != nil {
 					return err
 				}
-				i += width(value[i])
+				w, err := getUTF8CharacterWidth(value, i)
+				if err != nil {
+					return err
+				}
+				i += w
 			} else {
 				if err := emitter.write(value, &i); err != nil {
 					return err
@@ -1976,6 +2010,18 @@ func (emitter *Emitter) writeDoubleQuotedScalar(value []byte, allow_breaks bool)
 				w, v = 3, rune(octet&0x0F)
 			case octet&0xF8 == 0xF0:
 				w, v = 4, rune(octet&0x07)
+			default:
+				// we are not supposed to reach this point with an invalid leading UTF-8 octet
+				// as the caller should have ensured valid UTF-8 input.
+				// but we add this check as a safeguard.
+				return EmitterError{
+					Message: fmt.Sprintf("invalid leading UTF-8 octet (value: %d)", octet),
+				}
+			}
+			if len(value)-i < w {
+				return EmitterError{
+					Message: "incomplete UTF-8 octet sequence",
+				}
 			}
 			for k := 1; k < w; k++ {
 				octet = value[i+k]
@@ -2055,7 +2101,11 @@ func (emitter *Emitter) writeDoubleQuotedScalar(value []byte, allow_breaks bool)
 						return err
 					}
 				}
-				i += width(value[i])
+				w, err := getUTF8CharacterWidth(value, i)
+				if err != nil {
+					return err
+				}
+				i += w
 			} else if err := emitter.write(value, &i); err != nil {
 				return err
 			}
@@ -2091,7 +2141,11 @@ func (emitter *Emitter) writeBlockScalarHints(value []byte) error {
 	// https://github.com/yaml/go-yaml/issues/383
 	i := 0
 	for i < len(value) && isLineBreak(value, i) {
-		i += width(value[i])
+		w, err := getUTF8CharacterWidth(value, i)
+		if err != nil {
+			return err
+		}
+		i += w
 	}
 	if i < len(value) && isBlank(value, i) {
 		// The indicator is the content's indentation relative to the parent
@@ -2212,7 +2266,11 @@ func (emitter *Emitter) writeFoldedScalar(value []byte) error {
 			if !breaks && !leading_spaces && value[i] == '\n' {
 				k := i
 				for k < len(value) && isLineBreak(value, k) {
-					k += width(value[k])
+					w, err := getUTF8CharacterWidth(value, k)
+					if err != nil {
+						return err
+					}
+					k += w
 				}
 				if k < len(value) && !isBlankOrZero(value, k) {
 					if err := emitter.putLineBreak(); err != nil {
@@ -2238,7 +2296,11 @@ func (emitter *Emitter) writeFoldedScalar(value []byte) error {
 				if err := emitter.writeIndent(); err != nil {
 					return err
 				}
-				i += width(value[i])
+				w, err := getUTF8CharacterWidth(value, i)
+				if err != nil {
+					return err
+				}
+				i += w
 			} else {
 				if err := emitter.write(value, &i); err != nil {
 					return err
@@ -2350,15 +2412,46 @@ func (emitter *Emitter) putLineBreak() error {
 	return nil
 }
 
+// getUTF8CharacterWidth returns the width of the UTF-8 character starting at index i in the byte slice value.
+// It returns an error if the leading octet is invalid, the sequence is incomplete, or the sequence is invalid UTF-8.
+//
+// It relies on scanner.go [width] function to determine the width of the leading UTF-8 octet.
+func getUTF8CharacterWidth(value []byte, i int) (int, error) {
+	w := width(value[i])
+
+	if w == 0 {
+		return 0, EmitterError{
+			Message: fmt.Sprintf("invalid leading UTF-8 octet (value: %d)", value[i]),
+		}
+	}
+
+	if i+w > len(value) {
+		return 0, EmitterError{
+			Message: "incomplete UTF-8 octet sequence",
+		}
+	}
+
+	if !utf8.Valid(value[i : i+w]) {
+		return 0, EmitterError{
+			Message: "invalid UTF-8 octet sequence",
+		}
+	}
+
+	return w, nil
+}
+
 // Copy a character from a string into buffer.
 func (emitter *Emitter) write(s []byte, i *int) error {
+	w, err := getUTF8CharacterWidth(s, *i)
+	if err != nil {
+		return err
+	}
 	if emitter.buffer_pos+5 >= len(emitter.buffer) {
 		if err := emitter.flush(); err != nil {
 			return err
 		}
 	}
 	p := emitter.buffer_pos
-	w := width(s[*i])
 	switch w {
 	case 4:
 		emitter.buffer[p+3] = s[*i+3]
@@ -2372,7 +2465,9 @@ func (emitter *Emitter) write(s []byte, i *int) error {
 	case 1:
 		emitter.buffer[p+0] = s[*i+0]
 	default:
-		panic("unknown character width")
+		return EmitterError{
+			Message: fmt.Sprintf("invalid leading UTF-8 octet (value: %d)", s[*i]),
+		}
 	}
 	emitter.column++
 	emitter.buffer_pos += w
