@@ -34,6 +34,20 @@ type Representer struct {
 	flowSimpleCollections bool
 	quotePreference       QuoteStyle
 	formatDumpError       func(*DumpError) string
+
+	// visiting holds the maps, slices and pointers on the current path,
+	// so that a value which contains itself is reported as an error
+	// instead of recursing forever.
+	visiting map[visitKey]struct{}
+}
+
+// visitKey identifies a map, slice or pointer during cycle detection.
+// The type is part of the key because a pointer to a struct and a pointer
+// to its first field share the same address.
+type visitKey struct {
+	ptr uintptr
+	len int
+	typ reflect.Type
 }
 
 // NewRepresenter creates a new YAML representer with the given options.
@@ -116,6 +130,9 @@ func (r *Representer) represent(tag string, in reflect.Value) *Node {
 	case nil:
 		return r.nilv()
 	}
+	if done := r.enter(in); done != nil {
+		defer done()
+	}
 	switch in.Kind() {
 	case reflect.Interface:
 		return r.represent(tag, in.Elem())
@@ -146,6 +163,41 @@ func (r *Representer) represent(tag string, in reflect.Value) *Node {
 		)
 		return nil // unreachable; failDumpf always panics
 	}
+}
+
+// enter records a map, slice or pointer as being on the current path and
+// fails if it is already there.
+// It returns a function that removes the value from the path, or nil if the
+// value cannot be part of a cycle.
+func (r *Representer) enter(in reflect.Value) func() {
+	var key visitKey
+	switch in.Kind() {
+	case reflect.Map, reflect.Pointer:
+		if in.IsNil() {
+			return nil
+		}
+		key = visitKey{in.Pointer(), 0, in.Type()}
+	case reflect.Slice:
+		if in.Len() == 0 {
+			return nil
+		}
+		key = visitKey{in.Pointer(), in.Len(), in.Type()}
+	default:
+		return nil
+	}
+	if _, ok := r.visiting[key]; ok {
+		failDumpf(
+			RepresenterStage,
+			r.formatDumpError,
+			"encountered a cycle via %s",
+			in.Type().String(),
+		)
+	}
+	if r.visiting == nil {
+		r.visiting = make(map[visitKey]struct{})
+	}
+	r.visiting[key] = struct{}{}
+	return func() { delete(r.visiting, key) }
 }
 
 // mapv converts a Go map to a YAML mapping node with sorted keys.
