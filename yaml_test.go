@@ -2058,6 +2058,18 @@ func TestUnmarshalKnownFields(t *testing.T) {
 	}
 }
 
+func TestDuplicateKeyErrorsPerOccurrence(t *testing.T) {
+	var value map[string]int
+	err := yaml.Unmarshal([]byte("a: 1\na: 2\na: 3\na: 4\n"), &value)
+	var loadErrs *yaml.LoadErrors
+	assert.ErrorAs(t, err, &loadErrs)
+	assert.Equal(t, 3, len(loadErrs.Errors))
+	for i, loadErr := range loadErrs.Errors {
+		assert.Equal(t, i+2, loadErr.Mark.Line)
+		assert.Equal(t, `mapping key "a" already defined at line 1`, loadErr.Message)
+	}
+}
+
 type textUnmarshaler struct {
 	S string
 }
