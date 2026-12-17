@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>go-yaml CLI</title>
-  <link rel="stylesheet" href="./app.css?v=2020d7034c92cf6d68d2">
-  <link rel="stylesheet" href="./style.css?v=2020d7034c92cf6d68d2">
+  <link rel="stylesheet" href="./app.css?v=9b1e7862c8fb0415f274">
+  <link rel="stylesheet" href="./style.css?v=9b1e7862c8fb0415f274">
 </head>
 <body>
   <header>
@@ -74,7 +74,7 @@ make cli
           and plugins. Each output keeps its own settings.</li>
       </ol>
       <p>Outputs update automatically as you edit, and mouse support is always
-        enabled. The top Options button inside the terminal controls pane count
+        enabled. Choose Options from the task menu to change pane count
         and layout. Errors appear in the affected output.</p>
       <p>To process a result again, focus its output pane and press
         <kbd>Ctrl-G</kbd> to give that output to INPUT.</p>
@@ -90,8 +90,8 @@ make cli
         to switch between configured outputs. In phone landscape view, the two
         panes sit side by side. Help and Options
         fill the terminal area; tap Close to return to the panes.</p>
-      <p>Next layout cycles through arrangements. Maximize expands the focused
-        pane and toggles back. Removing an output pane discards its settings.</p>
+      <p>Next layout cycles through arrangements. Press <kbd>Ctrl-X</kbd> to expand
+        the focused pane or restore it. Removing an output pane discards its settings.</p>
 
       <h3>Options and plugins</h3>
       <p>Checkboxes distinguish explicit true, explicit false, and an inherited
@@ -139,8 +139,8 @@ make cli
         removes saved sessions; copy the settings YAML for a durable backup.</p>
       <p>If storage is unavailable, you can keep working, but your session may
         not survive closing or reloading the page.</p>
-      <p>Show CLI command produces a command for running the active output's
-        configuration with the native <code>go-yaml</code> CLI.</p>
+      <p>Choose Show CLI cmd from the task menu to copy a command for running
+        the active output with the native <code>go-yaml</code> CLI.</p>
 
       <h3>Keyboard shortcuts</h3>
       <p>Hover over toolbar icons for their names and shortcuts. Some browsers
@@ -150,8 +150,8 @@ make cli
         <dt>Ctrl-G</dt><dd>Give focused output to input (keyboard only)</dd>
         <dt>Ctrl-H</dt><dd>Show the compact TUI help pane</dd>
         <dt>Ctrl-L</dt><dd>Clear and focus INPUT</dd>
-        <dt>Ctrl-O</dt><dd>Open option settings for the current focus</dd>
-        <dt>Ctrl-S</dt><dd>Show CLI command for the active output</dd>
+        <dt>Ctrl-O</dt><dd>Open a file from INPUT, or edit options</dd>
+        <dt>Ctrl-S</dt><dd>Save or export the focused pane</dd>
         <dt>Ctrl-V</dt><dd>Paste</dd>
         <dt>Ctrl-X</dt><dd>Toggle maximized pane</dd>
         <dt>Ctrl-P, then 0</dt><dd>Focus INPUT</dd>
@@ -192,7 +192,7 @@ make cli
       if (status) status.textContent = 'Unable to start CLI: ' + String(event.reason);
     });
   </script>
-  <script src="./wasm_exec.js?v=2020d7034c92cf6d68d2"></script>
-  <script type="module" src="./app.js?v=2020d7034c92cf6d68d2"></script>
+  <script src="./wasm_exec.js?v=9b1e7862c8fb0415f274"></script>
+  <script type="module" src="./app.js?v=9b1e7862c8fb0415f274"></script>
 </body>
 </html>
