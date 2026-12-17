@@ -61,8 +61,8 @@ footer { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .5rem
   .help-content { max-height: calc(100dvh - 76px); }
 }
 
-#about-trigger { position: fixed; z-index: 1; padding: 0; border: 0; background: transparent; }
-#about-trigger:hover { border-bottom: 1px solid var(--accent); }
+#menu-trigger { position: fixed; z-index: 1; padding: 0; border: 0; background: transparent; }
+#menu-trigger:hover { border-bottom: 1px solid var(--accent); }
 #about-dialog { width: min(90vw, 34rem); padding: 1.25rem; max-height: 85dvh; }
 .about-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 .about-heading h2 { margin: .25rem 0 0; overflow-wrap: anywhere; }
@@ -90,4 +90,14 @@ footer { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .5rem
 
 @media (max-width: 350px) {
   header nav { max-width: calc(100% - 3.75rem); }
+}
+
+#main-menu { position: fixed; z-index: 2; min-width: 9rem; background: var(--panel);
+  border: 1px solid var(--accent); padding: 3px; }
+#main-menu button { display: block; width: 100%; text-align: left; background: transparent;
+  color: inherit; border: 0; padding: .25rem .5rem; }
+#main-menu button:enabled { cursor: pointer; }
+#main-menu button:disabled { opacity: .5; }
+#main-menu button:focus-visible, #main-menu button:enabled:hover {
+  outline: 1px solid var(--accent);
 }

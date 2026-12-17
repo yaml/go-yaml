@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>go-yaml CLI</title>
-  <link rel="stylesheet" href="./app.css?v=cd067f64810ac93fb351">
-  <link rel="stylesheet" href="./style.css?v=cd067f64810ac93fb351">
+  <link rel="stylesheet" href="./app.css?v=670e28ef9b0122820c0c">
+  <link rel="stylesheet" href="./style.css?v=670e28ef9b0122820c0c">
 </head>
 <body>
   <header>
@@ -17,8 +17,10 @@
     <span id="status" role="status">Loading CLI...</span>
   </header>
   <main id="terminal" aria-label="YAML CLI"></main>
-  <button id="about-trigger" type="button"
-    aria-haspopup="dialog" aria-controls="about-dialog" hidden></button>
+  <button id="menu-trigger" type="button" aria-label="Application menu"
+    aria-haspopup="menu" aria-expanded="false" aria-controls="main-menu" hidden></button>
+  <div id="main-menu" role="menu" aria-label="Application menu" hidden></div>
+  <input id="text-file-input" type="file" hidden>
   <dialog id="about-dialog" aria-labelledby="about-title">
     <div class="about-heading">
       <h2 id="about-title"></h2>
@@ -189,7 +191,7 @@ make cli
       if (status) status.textContent = 'Unable to start CLI: ' + String(event.reason);
     });
   </script>
-  <script src="./wasm_exec.js?v=cd067f64810ac93fb351"></script>
-  <script type="module" src="./app.js?v=cd067f64810ac93fb351"></script>
+  <script src="./wasm_exec.js?v=670e28ef9b0122820c0c"></script>
+  <script type="module" src="./app.js?v=670e28ef9b0122820c0c"></script>
 </body>
 </html>
