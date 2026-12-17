@@ -883,14 +883,20 @@ func (emitter *Emitter) emitBlockMappingKey(event *Event, first bool) error {
 	if err := emitter.writeIndent(); err != nil {
 		return err
 	}
+	simple := emitter.checkSimpleKey()
 	if len(emitter.LineComment) > 0 {
-		// [Go] A line comment was provided for the key. That's unusual as the
-		//      scanner associates line comments with the value. Either way,
-		//      save the line comment and render it appropriately later.
-		emitter.key_line_comment = emitter.LineComment
-		emitter.LineComment = nil
+		style := event.ScalarStyle()
+		if event.Type == SCALAR_EVENT && emitter.scalar_data.block_allowed &&
+			(style == LITERAL_SCALAR_STYLE || style == FOLDED_SCALAR_STYLE) {
+			// Keep the comment on the block scalar header, even if the
+			// scalar's content would otherwise fit in a simple key.
+			simple = false
+		} else {
+			emitter.key_line_comment = emitter.LineComment
+			emitter.LineComment = nil
+		}
 	}
-	if emitter.checkSimpleKey() {
+	if simple {
 		emitter.states = append(emitter.states, EMIT_BLOCK_MAPPING_SIMPLE_VALUE_STATE)
 		if err := emitter.emitNode(event, false, false, true, true); err != nil {
 			return err
