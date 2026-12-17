@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>go-yaml CLI</title>
-  <link rel="stylesheet" href="./app.css?v=1283e8e1aaa8db3f3868">
-  <link rel="stylesheet" href="./style.css?v=1283e8e1aaa8db3f3868">
+  <link rel="stylesheet" href="./app.css?v=90545ca2862ab4746803">
+  <link rel="stylesheet" href="./style.css?v=90545ca2862ab4746803">
 </head>
 <body>
   <header>
@@ -22,13 +22,13 @@
     aria-haspopup="menu" aria-expanded="false" aria-controls="main-menu" hidden></button>
   <div id="main-menu" role="menu" aria-label="Application menu" hidden></div>
   <input id="text-file-input" type="file" hidden>
-  <dialog id="about-dialog" aria-labelledby="about-title">
+  <dialog id="about-dialog" aria-label="About">
     <div class="about-heading">
       <h2 id="about-title"></h2>
       <form method="dialog"><button autofocus>Close</button></form>
     </div>
     <p id="about-description"></p>
-    <div class="about-links">
+    <div id="about-default-links" class="about-links">
       <a id="about-repository" target="_blank" rel="noopener noreferrer"
         hidden>Project repository</a>
       <a href="https://climit.cc/" target="_blank" rel="noopener noreferrer">Visit climit.cc</a>
@@ -192,7 +192,7 @@ make cli
       if (status) status.textContent = 'Unable to start CLI: ' + String(event.reason);
     });
   </script>
-  <script src="./wasm_exec.js?v=1283e8e1aaa8db3f3868"></script>
-  <script type="module" src="./app.js?v=1283e8e1aaa8db3f3868"></script>
+  <script src="./wasm_exec.js?v=90545ca2862ab4746803"></script>
+  <script type="module" src="./app.js?v=90545ca2862ab4746803"></script>
 </body>
 </html>

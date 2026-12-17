@@ -66,8 +66,11 @@ footer { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .5rem
 #about-dialog { width: min(90vw, 34rem); padding: 1.25rem; max-height: 85dvh; }
 .about-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 .about-heading h2 { margin: .25rem 0 0; overflow-wrap: anywhere; }
-#about-description { white-space: pre-line; line-height: 1.5; }
+.about-heading form { margin-inline-start: auto; }
+#about-description { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+#about-description a { color: var(--accent); }
 .about-links { display: flex; flex-direction: column; align-items: flex-start; gap: 1rem; }
+.about-links[hidden] { display: none; }
 
 .cm-hardTab { position: relative; }
 .cm-hardTab::before { content: "⟶"; position: absolute; left: 0; pointer-events: none; color: var(--muted); }
