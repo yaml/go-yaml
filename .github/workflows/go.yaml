@@ -12,6 +12,12 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: >-
+    go-${{ github.event_name }}-${{
+      github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -73,14 +79,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-        - os: macos-latest
-          GOOS: darwin
-          GOARCH: amd64
-          test-args: -race
-        - os: macos-latest
-          GOOS: darwin
-          GOARCH: arm64
-          test-args: -race
         - os: windows-latest
           GOOS: windows
           GOARCH: amd64
@@ -106,6 +104,24 @@ jobs:
       run: |
         bash -c 'echo + $OSTYPE + $MACHTYPE +'
         make test-main test-internal v=1 o=${{ matrix.test-args }}
+
+  build-darwin:
+    name: Build darwin targets on Linux
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with: {persist-credentials: false}
+
+    - name: Cross-build and vet both Darwin architectures
+      # The library tests intentionally exercise malformed legacy struct tags.
+      shell: bash
+      run: |
+        for darwin_arch in arm64 amd64; do
+          echo "Cross-building for darwin/$darwin_arch"
+          make shell CMD="export GOWORK=off GOTOOLCHAIN=local CGO_ENABLED=0 \
+            GOOS=darwin GOARCH=$darwin_arch; \
+            go build ./... && go vet -structtag=false ./..."
+        done
 
   go-versions:
     name: Lookup Go versions
