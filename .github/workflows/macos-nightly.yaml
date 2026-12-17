@@ -1,0 +1,37 @@
+# Copyright 2026 The go-yaml Project Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+name: macOS Nightly
+
+on:
+  schedule:
+  - cron: 17 4 * * *
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test on macOS
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      id: checkout
+      with: {persist-credentials: false}
+
+    - name: Test darwin/arm64 with race detection
+      run: make test-main test-internal v=1 o=-race
+      env:
+        GOOS: darwin
+        GOARCH: arm64
+        CGO_ENABLED: '1'
+
+    - name: Test darwin/amd64 with race detection
+      if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+      run: make test-main test-internal v=1 o=-race
+      env:
+        GOOS: darwin
+        GOARCH: amd64
+        CGO_ENABLED: '1'
