@@ -1,0 +1,104 @@
+#!/usr/bin/env perl
+# Copyright 2026 The go-yaml Project Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+use strict;
+use warnings;
+use File::Basename qw(basename dirname);
+use File::Find qw(find);
+
+my ($mode, @command) = @ARGV;
+my $cli = './cmd/go-yaml';
+
+# The starting directory is an explicit input. Nested Git repositories are not.
+# A .git file marks worktrees and submodules as well as ordinary clones.
+sub walk {
+    my ($root, $prune, $file) = @_;
+    find({no_chdir => 1, wanted => sub {
+        my $name = $File::Find::name;
+        if (-d $name && $name ne $root) {
+            $File::Find::prune = 1 if $prune->($name);
+        } elsif (-f $name) {
+            $file->($name);
+        }
+    }}, $root);
+}
+
+sub nested_git {
+    my ($name) = @_;
+    return -e "$name/.git" || -l "$name/.git";
+}
+
+sub run {
+    my ($arguments, @files) = @_;
+    return unless @files;
+    exec {$arguments->[0]} @$arguments, @files or die "$arguments->[0]: $!\n";
+}
+
+if ($mode eq 'nested') {
+    walk('.', sub {
+        my ($name) = @_;
+        return 1 if basename($name) eq '.cache' || basename($name) eq '.git';
+        return 0 unless nested_git($name);
+        print "$name\0";
+        return 1;
+    }, sub {});
+} elsif ($mode eq 'fmt' || $mode eq 'yaml') {
+    my @files;
+    my $yaml = $mode eq 'yaml';
+    my $skip = sub {
+        my ($name) = @_;
+        return 1 if basename($name) eq '.cache' || basename($name) eq '.git';
+        return 1 if $yaml && basename($name) eq 'testdata';
+        return nested_git($name);
+    };
+    my $collect = sub {
+        my ($name) = @_;
+        push @files, $name if $yaml ? $name =~ /\.ya?ml\z/ || basename($name) eq '.yamllint'
+            : $name =~ /\.go\z/;
+    };
+    walk('.', $skip, $collect);
+    if (($yaml || ($ENV{CLI_BUILD_DEV} // '') eq '1') && nested_git($cli)) {
+        walk($cli, $skip, $collect);
+    }
+    run(\@command, sort @files);
+} elsif ($mode eq 'packages') {
+    my @patterns;
+    push @patterns, shift @command while @command && $command[0] ne '--';
+    shift @command;
+    my @packages;
+    for my $pattern (@patterns) {
+        unless ($pattern =~ s{/\.\.\.\z}{}) {
+            push @packages, $pattern;
+            next;
+        }
+        my (%directories, $nested);
+        walk($pattern, sub {
+            my ($name) = @_;
+            if (nested_git($name)) {
+                $nested = 1;
+                return 1;
+            }
+            return basename($name) =~ /\A(?:[._]|(?:testdata|vendor)\z)/ || -f "$name/go.mod";
+        }, sub {
+            my ($name) = @_;
+            $directories{dirname($name)} = 1 if basename($name) =~ /\A[^._].*\.go\z/;
+        });
+        if (!$nested) {
+            push @packages, "$pattern/...";
+        } elsif (%directories) {
+            # Filter packages excluded by build constraints, such as WASM entry points.
+            my $template = '{{if or .GoFiles .CgoFiles .TestGoFiles .XTestGoFiles .InvalidGoFiles}}{{.ImportPath}}{{end}}';
+            open my $list, '-|', 'go', 'list', '-e', '-f', $template, sort keys %directories
+                or die "go list: $!\n";
+            while (my $package = <$list>) {
+                chomp $package;
+                push @packages, $package if length $package;
+            }
+            close $list or die "go list failed\n";
+        }
+    }
+    run(\@command, @packages);
+} else {
+    die "Unknown check path mode: $mode\n";
+}

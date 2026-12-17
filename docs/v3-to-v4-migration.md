@@ -351,9 +351,9 @@ data, err := yaml.Marshal(&config)
 go test ./...
 
 # Verify YAML output formatting
-# Use the go-yaml CLI tool to compare
-go install go.yaml.in/yaml/v4/cmd/go-yaml@latest
-go-yaml -n testfile.yaml
+# Run from a go-yaml checkout
+make cli
+./go-yaml -n testfile.yaml
 ```
 
 ## Common Issues
@@ -393,5 +393,5 @@ If you encounter issues during migration:
 - Review the [examples](../example/README.md) directory
 - Read the [full API documentation](
   https://pkg.go.dev/go.yaml.in/yaml/v4)
-- Try the [go-yaml CLI tool](../cmd/go-yaml/README.md) for
+- Try the [go-yaml CLI tool](https://github.com/yaml/go-yaml-cli) for
   debugging

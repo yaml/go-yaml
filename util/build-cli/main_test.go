@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"debug/buildinfo"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -436,8 +437,24 @@ func TestConfiguredCLI(t *testing.T) {
 		}
 	}
 	write("indent: 4\n")
+	t.Setenv("SHARE_BASE_URL", "https://example.org/configured/")
 	if err := buildCLI(root, config, binary, goTool, ""); err != nil {
 		t.Fatal(err)
+	}
+	info, err := buildinfo.ReadFile(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ldflags string
+	for _, setting := range info.Settings {
+		if setting.Key == "-ldflags" {
+			ldflags = setting.Value
+			break
+		}
+	}
+	const linkFlag = "-X go.yaml.in/yaml/v4/config-cli/internal/tui.ShareBaseURL=https://example.org/configured/"
+	if !strings.Contains(ldflags, linkFlag) {
+		t.Fatalf("configured build linker flags = %q, want %q", ldflags, linkFlag)
 	}
 	if err := os.Remove(config); err != nil {
 		t.Fatal(err)
@@ -456,6 +473,17 @@ func TestConfiguredCLI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Run("invalid share URL", func(t *testing.T) {
+		t.Setenv("SHARE_BASE_URL", "invalid")
+		err := buildCLI(root, config, binary, goTool, "")
+		if err == nil || !strings.Contains(err.Error(), "Invalid SHARE_BASE_URL") {
+			t.Fatalf("configured build error = %v, want invalid share URL diagnostic", err)
+		}
+		after, err := os.ReadFile(binary)
+		if err != nil || !bytes.Equal(before, after) {
+			t.Fatal("failed build replaced the binary")
+		}
+	})
 	write("indent: 100\n")
 	if err := buildCLI(root, config, binary, goTool, ""); err == nil {
 		t.Fatal("invalid config built")

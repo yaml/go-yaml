@@ -633,7 +633,8 @@ To clear an earlier single-document setting, apply `WithSingleDocument(false)`
 after the parsed configuration.
 `quote-preference` is not accepted by `OptsYAML`; use `WithQuotePreference` in
 Go.
-The CLI can select quote behavior through the `v2`, `v3`, and `v4` presets.
+The CLI can use `-o quote-preference=single`, `double`, or `legacy` to override the
+quote behavior selected by the `v2`, `v3`, and `v4` presets.
 Stream-node and all-document processing are selected through Go options or
 the CLI's `-o` flags, rather than through `OptsYAML`.
 

@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+path=cmd/go-yaml
+dev=${CLI_BUILD_DEV:-}
+mode=${1:-}
+ref=${CLI_BUILD_REF:-}
+
+die() { echo "$*" >&2; exit 1; }
+cli() { git -C "$path" "$@"; }
+
+checkout_pin() {
+    local source=${CLI_LOCAL_REPO:-}
+    if [[ -n $source && -e $source/.git ]] &&
+        git -C "$source" cat-file -e "$pin^{commit}" 2>/dev/null; then
+        local url
+        url=$(git config -f .gitmodules --get "submodule.$path.url") || return
+        git -c protocol.file.allow=always -c submodule.recurse=false \
+            -c "url.file://$source.insteadOf=$url" submodule update --init --checkout -- "$path"
+    else
+        git submodule update --init --checkout -- "$path"
+    fi
+}
+
+if [[ $mode == distclean ]]; then
+    metadata=$(git rev-parse --path-format=absolute --git-path "modules/$path" 2>/dev/null) || exit 0
+    if [[ ! -d $metadata ]]; then
+        [[ ! -e $path/.git ]] || die "CLI uses a separate Git directory; leaving it alone"
+        exit 0
+    fi
+    [[ ! -L $metadata ]] || die "CLI Git directory is a symlink; leaving it alone"
+    if [[ -e $path/.git && $(cli rev-parse --absolute-git-dir) != "$metadata" ]]; then
+        die "CLI uses a separate Git directory; leaving it alone"
+    fi
+    worktrees=$(git --git-dir="$metadata" worktree list --porcelain)
+    [[ $(grep -c '^worktree ' <<< "$worktrees") == 1 ]] ||
+        die 'CLI has linked worktrees; leaving them alone'
+    local_commits=$(git --git-dir="$metadata" rev-list --max-count=1 HEAD --all --reflog --not --remotes)
+    git submodule deinit -- "$path"
+    if [[ -n $local_commits ]]; then
+        backup_dir=$(git rev-parse --path-format=absolute --git-common-dir)/cli-distclean-backups
+        mkdir -p -- "$backup_dir"
+        backup=$(mktemp -d "$backup_dir"/go-yaml-cli.XXXXXX)
+        mv -- "$metadata" "$backup/git-dir"
+        printf 'Saved local CLI history in %s/git-dir\n' "$backup"
+    else
+        rm -rf -- "$metadata"
+    fi
+    rmdir -- "$(dirname "$metadata")" "$(dirname "$(dirname "$metadata")")" 2>/dev/null || :
+    exit 0
+fi
+
+[[ -z $dev || $dev == 0 || $dev == 1 ]] || die 'cli-dev must be 0 or 1'
+pin=$(git rev-parse --verify ":$path") || die "Missing CLI submodule pin"
+if [[ ! -e $path/.git ]]; then
+    if ! checkout_pin; then
+        if [[ -e $path/.git && -z $(find "$path" -mindepth 1 -maxdepth 1 ! -name .git -print -quit) ]]; then
+            git submodule deinit --force -- "$path"
+        fi
+        die "Could not check out the pinned CLI commit $pin"
+    fi
+fi
+
+if [[ $mode == update ]]; then
+    ref=${CLI_UPDATE_REF:-}
+    [[ -n $ref ]] ||
+        die 'Usage: make cli-update cli-ref=<tag-or-full-commit>'
+fi
+
+if [[ $mode == update || ( -n $ref && $dev != 1 ) ]]; then
+    if [[ ! $ref =~ ^[0-9a-f]{40}$ ]]; then
+        case $ref in
+            refs/heads/*|refs/tags/*) ;;
+            *) ref=refs/tags/$ref ;;
+        esac
+        git check-ref-format "$ref" ||
+            die 'cli-ref must be a tag, full commit SHA, or full branch ref'
+    fi
+    [[ -z $(cli status --porcelain) ]] || die 'CLI checkout has local changes'
+    if cli symbolic-ref -q HEAD >/dev/null; then
+        die 'Detach the CLI checkout before selecting a revision'
+    fi
+    old=$(cli rev-parse HEAD)
+    cli fetch --no-tags origin "$ref"
+    candidate=$(cli rev-parse 'FETCH_HEAD^{commit}')
+    trap 'cli checkout --detach "$old"' EXIT
+    cli checkout --detach "$candidate"
+    [[ -f $path/go.mod ]] || die 'Missing CLI go.mod'
+    if [[ $mode == update ]]; then
+        "${2:-make}" cli-dev=1 cli test-cmd test-cli-build
+        git add -- "$path"
+    fi
+    trap - EXIT
+    exit
+fi
+
+if [[ $dev != 1 ]]; then
+    [[ -z $(cli status --porcelain) ]] ||
+        die 'CLI checkout has local changes. Use make cli cli-dev=1 to build them.'
+    if [[ $(cli rev-parse HEAD) != "$pin" ]]; then
+        if cli symbolic-ref -q HEAD >/dev/null; then
+            die 'CLI branch differs from the pin. Detach it or use make cli cli-dev=1.'
+        fi
+        checkout_pin
+    fi
+fi
+[[ -f $path/go.mod ]] || die 'Missing CLI go.mod'

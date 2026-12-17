@@ -5,3 +5,9 @@
 /yts/testdata/
 /go-yaml
 *.so
+
+.go-yaml.yaml
+.go-yaml.backup*
+
+/go.work
+/go.work.sum

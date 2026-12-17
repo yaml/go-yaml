@@ -9,10 +9,20 @@ explicit control over formatting and behavior.
 Use the same processing pipeline from Go or from the `go-yaml` command.
 Maintained by the [YAML organization](https://github.com/yaml).
 
-[Get started](#get-started) · [CLI](#the-go-yaml-cli) ·
+**[Try the go-yaml CLI in your browser](https://yaml.github.io/go-yaml/)**
+
+Edit YAML and compare up to six outputs, including formatted YAML, JSON,
+tokens, and nodes.
+Explore options and plugins, then share your session with a URL that also opens
+in the terminal CLI.
+No installation is needed; YAML processing runs in your browser.
+
+[Get started](#get-started) ·
+[Browser CLI](https://yaml.github.io/go-yaml/) · [CLI](#the-go-yaml-cli) ·
 [Options](#options-that-fit-your-application) ·
 [Plugins](#plugins-extend-go-yamls-capabilities) ·
-[Documentation](#documentation) · [Migration](docs/v3-to-v4-migration.md)
+[Documentation](#documentation) · [Report with the CLI](docs/reporting.md) ·
+[Migration](docs/v3-to-v4-migration.md)
 
 ## Choose your version
 
@@ -93,8 +103,17 @@ The CLI exposes the library's scanner, parser, node tree, and output formats.
 Use it to inspect configuration, explore options, compare behavior, and make
 bug reports reproducible.
 
+[Open the browser CLI](https://yaml.github.io/go-yaml/) to try the interactive
+interface immediately, or install the terminal CLI below.
+The browser and terminal share the same Go TUI and YAML processor.
+See the [browser guide](https://github.com/yaml/go-yaml-cli/blob/main/web/README.md) for session sharing,
+keyboard controls, and browser-specific behavior.
+
 ```bash
-go install go.yaml.in/yaml/v4/cmd/go-yaml@latest
+git clone https://github.com/yaml/go-yaml.git
+cd go-yaml
+make cli
+./go-yaml
 ```
 
 ![CLI demo: JSON conversion, nodes, options, and YAML pipelines.][cli-demo]
@@ -144,14 +163,14 @@ The CLI also supports:
   Build the optional reference parser with `make cli PLUGIN=...`.
   Use `PLUGIN-PACKAGE=package@version` to link other released implementations,
   or `make cli CONFIG=options.yaml` to embed configuration.
-  See [plugin builds](cmd/go-yaml/README.md#plugin-builds) for complete commands.
+  See [plugin builds](https://github.com/yaml/go-yaml-cli#plugin-builds) for complete commands.
 - **Layout:** `-l` selects block layout for stage representations.
 - **Classic APIs:** `--unmarshal`, `--decode`, `--marshal`, and `--encode`
   help compare classic library paths with the default Load/Dump pipeline.
 
 Node-aware YAML output retains supported styles and comments; it does not
 promise byte-for-byte formatting preservation.
-See the [CLI guide](cmd/go-yaml/README.md) for pipelines, plugin builds,
+See the [CLI guide](https://github.com/yaml/go-yaml-cli) for pipelines, plugin builds,
 configuration, and processing-mode restrictions.
 The [demo source and recording instructions](docs/demo/README.md) are included.
 
@@ -253,8 +272,10 @@ configuration, dependencies, and limitations of each processing path.
 | [v3 to v4 migration](docs/v3-to-v4-migration.md) | Upgrade while preserving compatibility |
 | [Options guide](docs/options.md) | Control loading and output |
 | [Plugin guide](docs/plugin.md) | Configure or write extensions |
-| [CLI guide](cmd/go-yaml/README.md) | Inspect stages and build custom commands |
+| [CLI guide](https://github.com/yaml/go-yaml-cli) | Inspect stages and build custom commands |
+| [TUI guide](https://github.com/yaml/go-yaml-cli/blob/main/internal/tui/README.md) | Compare outputs and share interactive sessions |
 | [Examples](example/README.md) | Run complete Go programs |
+| [Reporting with the CLI](docs/reporting.md) | Reproduce behavior and compare changes |
 | [Contributor guide](CONTRIBUTING.md) | Build, test, and contribute |
 
 ## Compatibility
@@ -275,28 +296,14 @@ Consult the API reference and test behavior against your application's data.
 
 ## Report bugs and propose ideas
 
-**Please use the CLI when reporting bugs or suggesting behavior.**
-A small example that others can run helps us understand both failures and
-proposals.
-Include:
+**Use the CLI to demonstrate YAML behavior when possible.**
+See [Reporting with the CLI](docs/reporting.md) for reproducible examples and
+what to include in an issue, pull request, or discussion.
+Provide a small runnable Go program when the behavior depends on application
+types or custom marshalers.
+For a behavior change, show the same example before and after and add a
+[YAML regression fixture](CONTRIBUTING.md#testing) where possible.
 
-1. Minimal input as text and the exact command or Go program you ran.
-2. Actual output and expected output, including errors.
-3. Relevant options, configuration, and plugin selections.
-4. Your Go version, operating system, and installed module revision.
-
-For CLI reports, useful commands include:
-
-```bash
-go-yaml -T config.yaml
-go-yaml -E config.yaml
-go-yaml -N config.yaml
-go version
-go version -m "$(command -v go-yaml)"
-```
-
-If the problem involves Go types, struct tags, or custom marshalers, include
-a small Go reproducer as well.
 For ideas, show the input and output you would like the CLI to support.
 Open an [issue](https://github.com/yaml/go-yaml/issues/new) or join the
 [maintainers on Slack](https://cloud-native.slack.com/archives/C08PPAT8PS7).
