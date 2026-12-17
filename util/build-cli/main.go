@@ -359,6 +359,7 @@ func buildCLIWithPlugins(
 		perlTool = "perl"
 	}
 	stage := filepath.Join(root, ".cache", "cli-config")
+	stageModule := "go.yaml.in/yaml/v4/config-cli"
 	if selection.referenceParser {
 		cmd := exec.Command(perlTool, "util/prepare-plugins")
 		cmd.Dir = root
@@ -371,6 +372,7 @@ func buildCLIWithPlugins(
 			return fmt.Errorf("prepare plugins: %w\n%s", err, out)
 		}
 		stage = filepath.Join(root, ".cache", "cli-plugins")
+		stageModule = "go.yaml.in/yaml/v4/plugin-cli"
 	} else if err := stageNative(root, stage, goTool); err != nil {
 		return err
 	}
@@ -395,7 +397,18 @@ func buildCLIWithPlugins(
 		return err
 	}
 	defer os.Remove(binary)
-	cmd := exec.Command(goTool, "build", "-o", binary, ".")
+	versionCmd := exec.Command(perlTool, filepath.Join(root, "util/build-version"))
+	versionCmd.Dir = root
+	var versionStderr bytes.Buffer
+	versionCmd.Stderr = &versionStderr
+	versionFlags, err := versionCmd.Output()
+	if err != nil {
+		return fmt.Errorf("resolve build versions: %w\n%s", err,
+			strings.TrimSpace(versionStderr.String()))
+	}
+	ldflags := strings.ReplaceAll(strings.TrimSpace(string(versionFlags)),
+		"-X go.yaml.in/yaml/v4/cmd/go-yaml/internal/tui.", "-X "+stageModule+"/internal/tui.")
+	cmd := exec.Command(goTool, "build", "-ldflags", ldflags, "-o", binary, ".")
 	cmd.Dir = stage
 	cmd.Env = buildEnvironment("off")
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -442,8 +455,21 @@ func stageNative(root, stage, goTool string) error {
 			if err != nil {
 				return err
 			}
+			if relative == ".git" || relative == ".cache" {
+				if entry.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
 			target := filepath.Join(stage, relative)
 			if entry.IsDir() {
+				if relative != "." {
+					if _, err := os.Lstat(filepath.Join(path, ".git")); err == nil {
+						return filepath.SkipDir
+					} else if !os.IsNotExist(err) {
+						return err
+					}
+				}
 				return os.MkdirAll(target, 0o755)
 			}
 			if !entry.Type().IsRegular() {
@@ -453,6 +479,11 @@ func stageNative(root, stage, goTool string) error {
 			if err != nil {
 				return err
 			}
+			if filepath.Ext(path) == ".go" {
+				data = []byte(strings.ReplaceAll(string(data),
+					"go.yaml.in/yaml/v4/cmd/go-yaml/internal/",
+					"go.yaml.in/yaml/v4/config-cli/internal/"))
+			}
 			return os.WriteFile(target, data, 0o644)
 		},
 	)
@@ -460,10 +491,9 @@ func stageNative(root, stage, goTool string) error {
 		return err
 	}
 	for _, args := range [][]string{
-		{"mod", "init", "go.yaml.in/yaml/v4/config-cli"},
-		{"mod", "edit", "-go=1.18"},
+		{"mod", "edit", "-module=go.yaml.in/yaml/v4/config-cli"},
+		{"mod", "edit", "-go=1.26.0"},
 		{"mod", "edit", "-replace=go.yaml.in/yaml/v4=" + root},
-		{"get", "go.yaml.in/yaml/v4@v4.0.0-rc.6"},
 		{"mod", "tidy"},
 	} {
 		cmd := exec.Command(goTool, args...)

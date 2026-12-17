@@ -5,6 +5,12 @@ contributors.
 
 ## Contents
 
+- [Writing testdata cases](../../CONTRIBUTING.md#testing) covers fixture
+  locations and includes a worked example.
+- [Stage fixture format](../../internal/libyaml/README.md#test-layout) and
+  [focused tests](../../internal/libyaml/README.md#running-tests) cover scanner,
+  parser, and emitter cases.
+
 - **[go-yaml-internals.md](go-yaml-internals.md)** - Comprehensive analysis
   of the load and dump stack internals, including all stages, transforms,
   security features, and implementation boundaries

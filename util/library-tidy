@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Copyright 2026 The go-yaml Project Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+set -euo pipefail
+
+export GOWORK=off
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/go-yaml-library-tidy.XXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+cp go.mod "$scratch/go.mod"
+if [[ -f go.sum ]]; then cp go.sum "$scratch/go.sum"; fi
+
+# Keep the ignore directives out of the Go 1.18-compatible library module.
+perl "${BASH_SOURCE[0]%/*}/check-paths" nested > "$scratch/nested"
+drop=()
+while IFS= read -r -d '' directory; do
+    drop+=("-dropignore=$directory")
+done < "$scratch/nested"
+perl -0ne 'chomp; s/(["\\])/\\$1/g; s/([\x00-\x1f\x7f])/sprintf("\\x%02x", ord($1))/eg;
+    print "\nignore \"$_\"\n"' "$scratch/nested" >> "$scratch/go.mod"
+go mod tidy -modfile="$scratch/go.mod"
+if (( ${#drop[@]} )); then
+    go mod edit -modfile="$scratch/go.mod" "${drop[@]}"
+fi
+
+if ! cmp -s "$scratch/go.mod" go.mod; then cp "$scratch/go.mod" go.mod; fi
+if [[ -f $scratch/go.sum ]]; then
+    if ! cmp -s "$scratch/go.sum" go.sum; then cp "$scratch/go.sum" go.sum; fi
+else
+    rm -f go.sum
+fi

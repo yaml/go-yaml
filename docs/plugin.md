@@ -425,7 +425,7 @@ make cli \
 ```
 
 For a concrete JSON-comments build, see the
-[CLI guide](../cmd/go-yaml/README.md#external-plugin-packages).
+[CLI guide](https://github.com/yaml/go-yaml-cli#external-plugin-packages).
 
 Use a comma-separated list to link multiple packages:
 

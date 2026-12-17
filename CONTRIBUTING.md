@@ -36,30 +36,37 @@ Before submitting an issue, please:
 
 ### Using the `go-yaml` CLI Tool
 
-This tool can be used to inspect both the internal stages and final results of
-YAML processing with the go-yaml library.
-It should be used when reporting most bugs.
+Use the `go-yaml` CLI to demonstrate YAML behavior in issues, pull requests,
+and discussions when possible.
+Include minimal input, the exact command, actual output, and the expected result.
+Show the same example before and after a behavior change.
+Include a small runnable Go program if the CLI cannot express the behavior.
 
-The `go-yaml` CLI tool uses the `go.yaml.in/yaml/v4` library to decode and
-encode YAML.
-Decoding YAML is a multi-stage process that involves tokens, events, and nodes.
-The `go-yaml` CLI tool lets you see all of these intermediate stages of the
-decoding process.
-This is crucial for understanding what go-yaml is doing internally.
+Run `make cli` to build the pinned CLI against your library checkout, including
+local library edits.
+If `repos/go-yaml-cli` contains the pinned revision, Make can fetch it from there.
+See [Reporting with the CLI](docs/reporting.md) for examples and version details.
 
-The `go-yaml` CLI tool can be built with the `make go-yaml` command or installed
-with the `go install go.yaml.in/yaml/v4/cmd/go-yaml@latest` command.
 
-You can learn about all of its options with the `go-yaml -h` command.
+### Using the Interactive TUI
 
-Here is an example of using it on a small piece of YAML:
+Run `./go-yaml` without arguments, or use `./go-yaml --tui`, to open the
+terminal workbench.
+It lets you edit YAML input and compare up to twelve outputs with independent
+formats and options, including tokens, events, nodes, and JSON.
+Use it to investigate differences and prepare bug reproductions.
+
+The TUI saves input, options, and cached output in `.go-yaml.yaml`.
+You can attach a copy to an issue or pull request so others can open it with:
 
 ```bash
-./go-yaml -t <<< '
-foo: &a1 bar
-*a1: baz
-'
+./go-yaml --session my-session.yaml
 ```
+
+Choose **Show CLI cmd** from the application menu to copy the command for
+the active output pane.
+See the [full TUI guide](https://github.com/yaml/go-yaml-cli/blob/main/internal/tui/README.md) for shortcuts,
+layouts, external editing, and session defaults.
 
 
 ### Coding Conventions
@@ -67,7 +74,7 @@ foo: &a1 bar
 - Follow standard Go coding conventions
 - Use `make fmt` to format your code
 - Write descriptive comments for non-obvious code
-- Add tests for your work
+- Add tests using [YAML fixtures](#testing) when possible
 - Keep line length to 80 characters
 - Use meaningful variable and function names
 - Start doc and comment sentences on a new line
@@ -97,9 +104,41 @@ foo: &a1 bar
 
 ### Testing
 
-- Ensure all tests pass with `make test`
-- Add new tests for new functionality
-- Update existing tests when modifying functionality
+**We strongly encourage writing tests as YAML cases in the existing
+`testdata/` style.**
+For bugs and behavior changes, turn the minimal CLI reproduction into a
+regression case in the appropriate fixture file.
+Prefer extending these fixtures when they can express the behavior.
+Use a Go test when the case needs setup or assertions the fixture harness
+cannot express, and explain that choice in the PR.
+
+Start with a nearby case and follow that file's format and test handler:
+
+- [testdata/decode.yaml](testdata/decode.yaml) for loading into Go values.
+- [testdata/encode.yaml](testdata/encode.yaml) for marshaling and dumping.
+- [testdata/node.yaml](testdata/node.yaml) for node behavior.
+- [internal/libyaml/testdata/](internal/libyaml/testdata/) for processing stages;
+  see the [fixture format](internal/libyaml/README.md#test-layout) and
+  [focused test commands](internal/libyaml/README.md#running-tests).
+
+For example, this existing case in `testdata/decode.yaml` names the behavior,
+supplies YAML input and a target Go type, and states the expected value:
+
+```yaml
+- decode:
+    name: string value in map[string]string
+    yaml: 'v: hi'
+    type: map[string]string
+    want:
+      v: hi
+```
+
+Fixture fields vary by test type, so use the file's header, nearby cases, and
+corresponding Go handler as the source of truth.
+Run `make test-main` for root-package fixtures or `make test-internal` for
+internal-stage fixtures while developing, then run the full tests.
+
+Run `make test` before submitting the PR.
 
 
 ## Development Process
@@ -179,10 +218,37 @@ The repository's makefile (`GNUmakefile`) provides a number of useful targets:
 - `make lint` runs `golangci-lint run`
 - `make lint-yaml` runs a pinned yamllint using uv from Makes
 - `make tidy` runs `go mod tidy`
-- `make distclean` cleans the project completely
+- `make clean` removes build artifacts and preserves the saved TUI session.
+- `make distclean` also removes build caches, the CLI checkout, and the saved
+  TUI session in `.go-yaml.yaml`.
+  It saves local CLI commits outside remote-tracking branches in the parent Git
+  directory under `cli-distclean-backups/`.
 
+
+## Updating the CLI submodule
+
+The CLI sources live in [yaml/go-yaml-cli](https://github.com/yaml/go-yaml-cli).
+Use `make cli cli-ref=<tag-or-full-commit>` to try another published CLI
+revision against this library checkout.
+You can also use a full branch ref such as `refs/heads/main`, or run
+`make cli-main` to build the CLI repo's latest `main`.
+These builds leave the selected revision checked out and the pin unchanged.
+A plain `make cli` returns the CLI checkout to the pin.
+
+Use `make cli-update cli-ref=<tag-or-full-commit>` to test a published CLI
+revision against this library checkout and stage the updated submodule pin.
+Selecting a different revision requires a clean, detached CLI checkout.
+For development in both repositories, use `make cli cli-dev=1` to build the
+CLI checkout as-is, even when `cli-ref` is set.
+
+The environment variables `GO_YAML_CLI_DEV` and `GO_YAML_CLI_REF` provide
+defaults for `cli-dev` and `cli-ref`.
+Explicit Make arguments take precedence.
+If a source archive lacks the CLI files, use a Git checkout for CLI builds.
 
 ## Preparing a GitHub Release
+
+Standalone CLI module releases are separate from library releases.
 
 Write and review the announcement in `docs/releases/vVERSION.md`.
 After the annotated tag is available on GitHub, run from the repository root:
