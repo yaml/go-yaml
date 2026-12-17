@@ -111,7 +111,7 @@ func isYAMLNodePkg(pkg string) bool {
 // getStructInfo returns cached information about a struct type's fields.
 // It parses struct tags and builds a map of field names to field info.
 func getStructInfo(st reflect.Type) (*structInfo, error) {
-	return getStructInfoRec(st, make(map[reflect.Type]bool))
+	return getStructInfoRec(st, nil)
 }
 
 func getStructInfoRec(st reflect.Type, inProgress map[reflect.Type]bool) (*structInfo, error) {
@@ -123,6 +123,9 @@ func getStructInfoRec(st reflect.Type, inProgress map[reflect.Type]bool) (*struc
 	}
 	if inProgress[st] {
 		return nil, fmt.Errorf("cannot inline recursive type %s", st)
+	}
+	if inProgress == nil {
+		inProgress = make(map[reflect.Type]bool)
 	}
 	inProgress[st] = true
 	defer delete(inProgress, st)
