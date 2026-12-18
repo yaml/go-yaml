@@ -218,6 +218,13 @@ func (c *Constructor) constructStr(n *Node, resolved any, out reflect.Value) boo
 	return false
 }
 
+// MaxInt64 and MaxUint64 round up when converted to float64.
+// Use exact, exclusive upper bounds before converting a float to an integer.
+const (
+	int64Limit  = 1 << 63
+	uint64Limit = 1 << 64
+)
+
 // constructInt constructs a !!int tagged value into various Go types.
 func (c *Constructor) constructInt(n *Node, resolved any, out reflect.Value) bool {
 	switch out.Kind() {
@@ -247,7 +254,7 @@ func (c *Constructor) constructInt(n *Node, resolved any, out reflect.Value) boo
 				}
 			}
 		case float64:
-			if !isDuration && resolved >= math.MinInt64 && resolved <= math.MaxInt64 {
+			if !isDuration && resolved >= math.MinInt64 && resolved < int64Limit {
 				intVal := int64(resolved)
 				// Verify conversion is lossless (handles
 				// floating-point precision)
@@ -283,7 +290,7 @@ func (c *Constructor) constructInt(n *Node, resolved any, out reflect.Value) boo
 				return true
 			}
 		case float64:
-			if resolved >= 0 && resolved <= math.MaxUint64 {
+			if resolved >= 0 && resolved < uint64Limit {
 				uintVal := uint64(resolved)
 				// Verify conversion is lossless (handles
 				// floating-point precision)
@@ -374,7 +381,7 @@ func (c *Constructor) constructFloat(n *Node, resolved any, out reflect.Value) b
 		// Allow float to int conversion if lossless
 		isDuration := out.Type() == durationType
 		if fval, ok := resolved.(float64); ok && !isDuration {
-			if fval >= math.MinInt64 && fval <= math.MaxInt64 {
+			if fval >= math.MinInt64 && fval < int64Limit {
 				intVal := int64(fval)
 				if float64(intVal) == fval && !out.OverflowInt(intVal) {
 					out.SetInt(intVal)
@@ -385,7 +392,7 @@ func (c *Constructor) constructFloat(n *Node, resolved any, out reflect.Value) b
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
 		// Allow float to uint conversion if lossless
 		if fval, ok := resolved.(float64); ok {
-			if fval >= 0 && fval <= math.MaxUint64 {
+			if fval >= 0 && fval < uint64Limit {
 				uintVal := uint64(fval)
 				if float64(uintVal) == fval && !out.OverflowUint(uintVal) {
 					out.SetUint(uintVal)

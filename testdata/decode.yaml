@@ -997,6 +997,32 @@
     type: map[string]uint64
     want: {}
 
+- decode:
+    name: float64 at 2^63 overflows int64
+    yaml: 'v: 9223372036854775808.0'
+    type: map[string]int64
+    want: {}
+
+- decode:
+    name: float64 just below 2^63 fits int64
+    yaml: 'v: 9223372036854774784.0'
+    type: map[string]int64
+    want:
+      v: 9223372036854774784
+
+- decode:
+    name: MaxUint64+1 resolved as float64 overflows uint64
+    yaml: 'v: 18446744073709551616'
+    type: map[string]uint64
+    want: {}
+
+- decode:
+    name: float64 just below 2^64 fits uint64
+    yaml: 'v: 18446744073709549568.0'
+    type: map[string]uint64
+    want:
+      v: 18446744073709549568
+
 # Float32 boundary tests
 - decode:
     name: MaxFloat32
