@@ -9,6 +9,7 @@ package libyaml
 
 import (
 	"encoding"
+	"math"
 	"reflect"
 	"regexp"
 	"sort"
@@ -444,27 +445,64 @@ func (l keyList) Less(i, j int) bool {
 	b := l[j]
 	ak := a.Kind()
 	bk := b.Kind()
-	for (ak == reflect.Interface || ak == reflect.Pointer) && !a.IsNil() {
+	aPointerDepth := 0
+	for ak == reflect.Interface || ak == reflect.Pointer {
+		if ak == reflect.Pointer {
+			aPointerDepth++
+		}
+		if a.IsNil() {
+			break
+		}
 		a = a.Elem()
 		ak = a.Kind()
 	}
-	for (bk == reflect.Interface || bk == reflect.Pointer) && !b.IsNil() {
+	bPointerDepth := 0
+	for bk == reflect.Interface || bk == reflect.Pointer {
+		if bk == reflect.Pointer {
+			bPointerDepth++
+		}
+		if b.IsNil() {
+			break
+		}
 		b = b.Elem()
 		bk = b.Kind()
 	}
 	af, aok := keyFloat(a)
 	bf, bok := keyFloat(b)
 	if aok && bok {
+		aNaN := math.IsNaN(af)
+		bNaN := math.IsNaN(bf)
+		if aNaN != bNaN {
+			return aNaN
+		}
+		if aNaN {
+			if ak != bk {
+				return ak < bk
+			}
+			return aPointerDepth < bPointerDepth
+		}
 		if af != bf {
 			return af < bf
 		}
 		if ak != bk {
 			return ak < bk
 		}
-		return numLess(a, b)
+		if af == 0 && math.Signbit(af) != math.Signbit(bf) {
+			return math.Signbit(af)
+		}
+		if numLess(a, b) {
+			return true
+		}
+		if numLess(b, a) {
+			return false
+		}
+		return aPointerDepth < bPointerDepth
 	}
 	if ak != reflect.String || bk != reflect.String {
-		return ak < bk
+		if ak != bk {
+			return ak < bk
+		}
+		return aPointerDepth < bPointerDepth
 	}
 	ar, br := []rune(a.String()), []rune(b.String())
 	digits := false
@@ -496,12 +534,42 @@ func (l keyList) Less(i, j int) bool {
 				}
 			}
 		}
+
 		for ai = i; ai < len(ar) && unicode.IsDigit(ar[ai]); ai++ {
-			an = an*10 + int64(ar[ai]-'0')
+			digit := int64(ar[ai] - '0')
+			if an > (math.MaxInt64-digit)/10 {
+				// Including this digit would overflow int64.
+				an = math.MaxInt64 // set to max to indicate overflow
+
+				// Skip the remaining digits to compute the correct position of ai
+				for ai < len(ar) && unicode.IsDigit(ar[ai]) {
+					ai++
+				}
+
+				// So any number lower than math.MaxInt64 will be considered smaller.
+				// If both numbers overflow, the comparison will fall back to character count and first differing digit.
+				break
+			}
+			an = an*10 + digit
 		}
 		for bi = i; bi < len(br) && unicode.IsDigit(br[bi]); bi++ {
+			digit := int64(br[bi] - '0')
+			if bn > (math.MaxInt64-digit)/10 {
+				// Including this digit would overflow int64.
+				bn = math.MaxInt64 // set to max to indicate overflow
+
+				// Skip the remaining digits to compute the correct position of bi
+				for bi < len(br) && unicode.IsDigit(br[bi]) {
+					bi++
+				}
+
+				// So any number lower than math.MaxInt64 will be considered smaller.
+				// If both numbers overflow, the comparison will fall back to character count and first differing digit.
+				break
+			}
 			bn = bn*10 + int64(br[bi]-'0')
 		}
+
 		if an != bn {
 			return an < bn
 		}
@@ -510,7 +578,10 @@ func (l keyList) Less(i, j int) bool {
 		}
 		return ar[i] < br[i]
 	}
-	return len(ar) < len(br)
+	if len(ar) != len(br) {
+		return len(ar) < len(br)
+	}
+	return aPointerDepth < bPointerDepth
 }
 
 // keyFloat returns a float value for v if it is a number/bool
