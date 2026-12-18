@@ -111,12 +111,24 @@ func isYAMLNodePkg(pkg string) bool {
 // getStructInfo returns cached information about a struct type's fields.
 // It parses struct tags and builds a map of field names to field info.
 func getStructInfo(st reflect.Type) (*structInfo, error) {
+	return getStructInfoRec(st, nil)
+}
+
+func getStructInfoRec(st reflect.Type, inProgress map[reflect.Type]bool) (*structInfo, error) {
 	fieldMapMutex.RLock()
 	sinfo, found := structMap[st]
 	fieldMapMutex.RUnlock()
 	if found {
 		return sinfo, nil
 	}
+	if inProgress[st] {
+		return nil, fmt.Errorf("cannot inline recursive type %s", st)
+	}
+	if inProgress == nil {
+		inProgress = make(map[reflect.Type]bool)
+	}
+	inProgress[st] = true
+	defer delete(inProgress, st)
 
 	n := st.NumField()
 	fieldsMap := make(map[string]fieldInfo)
@@ -179,7 +191,7 @@ func getStructInfo(st reflect.Type) (*structInfo, error) {
 				if reflect.PointerTo(ftype).Implements(constructorType) || v3NodeHook(reflect.PointerTo(ftype)) != nil {
 					inlineConstructors = append(inlineConstructors, []int{i})
 				} else {
-					sinfo, err := getStructInfo(ftype)
+					sinfo, err := getStructInfoRec(ftype, inProgress)
 					if err != nil {
 						return nil, err
 					}

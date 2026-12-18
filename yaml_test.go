@@ -2697,11 +2697,19 @@ func (errorWriter) Write([]byte) (int, error) {
 	return 0, errors.New("some write error")
 }
 
+type recursiveInlineStruct struct {
+	Next *recursiveInlineStruct `yaml:",inline"`
+}
+
 var marshalErrorTests = []struct {
 	value any
 	error string
 	stage yaml.Stage
 }{{
+	value: &recursiveInlineStruct{},
+	error: `yaml: cannot inline recursive type .*`,
+	stage: yaml.RepresenterStage,
+}, {
 	value: &struct {
 		B       int
 		inlineB `yaml:",inline"`
