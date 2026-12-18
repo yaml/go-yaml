@@ -8,6 +8,7 @@ package libyaml
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -100,6 +101,100 @@ func TestEmitAlias(t *testing.T) {
 	assert.Equal(t, "*anchor", string(output))
 	assert.Equal(t, EMIT_DOCUMENT_CONTENT_STATE, emitter.state)
 	assert.Equal(t, 0, len(emitter.states))
+}
+
+// TestEmitEventQueueStaysShort verifies that the emitter's event queue
+// holds only the events it is waiting on, not every event of the stream.
+// The queue never needs more than a few events of lookahead.
+// The stream has many documents, long sequences, empty collections, and
+// deeply nested mappings and sequences, in which the queue is never empty
+// between events.
+func TestEmitEventQueueStaysShort(t *testing.T) {
+	emitter := NewEmitter()
+	var output []byte
+	emitter.SetOutputString(&output)
+
+	var want strings.Builder
+	emit := func(event Event) {
+		t.Helper()
+		err := emitter.Emit(&event)
+		assert.NoErrorf(t, err, "Emit() error: %v", err)
+		assert.Truef(t, cap(emitter.events) <= initial_queue_size,
+			"event queue grew to capacity %d", cap(emitter.events))
+	}
+	scalar := func(value string) {
+		t.Helper()
+		emit(NewScalarEvent(
+			nil, nil, []byte(value), true, false, PLAIN_SCALAR_STYLE))
+	}
+
+	emit(NewStreamStartEvent(UTF8_ENCODING))
+	for document := 0; document < 100; document++ {
+		emit(NewDocumentStartEvent(nil, nil, document == 0))
+		if document > 0 {
+			want.WriteString("---\n")
+		}
+		emit(NewMappingStartEvent(nil, nil, true, BLOCK_MAPPING_STYLE))
+		scalar("items")
+		want.WriteString("items:\n")
+		emit(NewSequenceStartEvent(nil, nil, true, BLOCK_SEQUENCE_STYLE))
+		for item := 0; item < 100; item++ {
+			value := fmt.Sprintf("item-%d", item)
+			scalar(value)
+			want.WriteString("  - " + value + "\n")
+		}
+		emit(NewSequenceEndEvent())
+		emit(NewMappingEndEvent())
+		emit(NewDocumentEndEvent(true))
+	}
+	emit(NewDocumentStartEvent(nil, nil, false))
+	want.WriteString("---\n")
+	const depth = 1000
+	for level := 0; level < depth; level++ {
+		emit(NewMappingStartEvent(nil, nil, true, BLOCK_MAPPING_STYLE))
+		scalar("a")
+		want.WriteString(strings.Repeat("  ", level) + "a:")
+		if level < depth-1 {
+			want.WriteString("\n")
+		}
+	}
+	scalar("b")
+	want.WriteString(" b\n")
+	for level := 0; level < depth; level++ {
+		emit(NewMappingEndEvent())
+	}
+	emit(NewDocumentEndEvent(true))
+
+	emit(NewDocumentStartEvent(nil, nil, false))
+	want.WriteString("---\n")
+	for level := 0; level < depth; level++ {
+		emit(NewSequenceStartEvent(nil, nil, true, BLOCK_SEQUENCE_STYLE))
+		want.WriteString("- ")
+	}
+	scalar("x")
+	want.WriteString("x\n")
+	for level := 0; level < depth; level++ {
+		emit(NewSequenceEndEvent())
+	}
+	emit(NewDocumentEndEvent(true))
+
+	emit(NewDocumentStartEvent(nil, nil, false))
+	want.WriteString("---\n")
+	emit(NewMappingStartEvent(nil, nil, true, BLOCK_MAPPING_STYLE))
+	for item := 0; item < 100; item++ {
+		scalar(fmt.Sprintf("m%d", item))
+		emit(NewMappingStartEvent(nil, nil, true, BLOCK_MAPPING_STYLE))
+		emit(NewMappingEndEvent())
+		scalar(fmt.Sprintf("s%d", item))
+		emit(NewSequenceStartEvent(nil, nil, true, BLOCK_SEQUENCE_STYLE))
+		emit(NewSequenceEndEvent())
+		fmt.Fprintf(&want, "m%d: {}\ns%d: []\n", item, item)
+	}
+	emit(NewMappingEndEvent())
+	emit(NewDocumentEndEvent(true))
+	emit(NewStreamEndEvent())
+
+	assert.Equal(t, want.String(), string(output))
 }
 
 func runEmitWriterTest(t *testing.T, tc TestCase) {
