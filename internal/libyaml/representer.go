@@ -35,28 +35,8 @@ type Representer struct {
 	quotePreference       QuoteStyle
 	formatDumpError       func(*DumpError) string
 
-	// depth counts the maps, slices and pointers on the current path.
-	// Once it passes startDetectingCyclesAfter, visiting records them so
-	// that a value which contains itself is reported as an error instead
-	// of recursing forever.
-	depth    int
-	visiting map[visitKey]struct{}
-}
-
-// startDetectingCyclesAfter is the nesting depth at which the representer
-// starts tracking visited values.
-// Below it, the only cost of cycle detection is a counter, so ordinary values
-// are not slowed down; a cycle still fails, just a little later.
-// This is the same approach and limit that encoding/json uses.
-const startDetectingCyclesAfter = 1000
-
-// visitKey identifies a map, slice or pointer during cycle detection.
-// The type is part of the key because a pointer to a struct and a pointer
-// to its first field share the same address.
-type visitKey struct {
-	ptr uintptr
-	len int
-	typ reflect.Type
+	// cycles detects values that contain themselves.
+	cycles cycleDetector
 }
 
 // NewRepresenter creates a new YAML representer with the given options.
@@ -140,8 +120,15 @@ func (r *Representer) represent(tag string, in reflect.Value) *Node {
 		return r.nilv()
 	}
 	if key, ok := cycleKey(in); ok {
-		r.enter(in, key)
-		defer r.leave(key)
+		if !r.cycles.enter(key) {
+			failDumpf(
+				RepresenterStage,
+				r.formatDumpError,
+				"encountered a cycle via %s",
+				in.Type().String(),
+			)
+		}
+		defer r.cycles.leave(key)
 	}
 	switch in.Kind() {
 	case reflect.Interface:
@@ -173,52 +160,6 @@ func (r *Representer) represent(tag string, in reflect.Value) *Node {
 		)
 		return nil // unreachable; failDumpf always panics
 	}
-}
-
-// cycleKey returns the key that identifies a map, slice or pointer during
-// cycle detection.
-// It returns false for values that cannot be part of a cycle.
-func cycleKey(in reflect.Value) (visitKey, bool) {
-	switch in.Kind() {
-	case reflect.Map, reflect.Pointer:
-		if !in.IsNil() {
-			return visitKey{in.Pointer(), 0, in.Type()}, true
-		}
-	case reflect.Slice:
-		if in.Len() > 0 {
-			return visitKey{in.Pointer(), in.Len(), in.Type()}, true
-		}
-	}
-	return visitKey{}, false
-}
-
-// enter records a map, slice or pointer as being on the current path.
-// Past startDetectingCyclesAfter it fails if the value is already there.
-func (r *Representer) enter(in reflect.Value, key visitKey) {
-	r.depth++
-	if r.depth <= startDetectingCyclesAfter {
-		return
-	}
-	if _, ok := r.visiting[key]; ok {
-		failDumpf(
-			RepresenterStage,
-			r.formatDumpError,
-			"encountered a cycle via %s",
-			in.Type().String(),
-		)
-	}
-	if r.visiting == nil {
-		r.visiting = make(map[visitKey]struct{})
-	}
-	r.visiting[key] = struct{}{}
-}
-
-// leave removes a value recorded by enter from the current path.
-func (r *Representer) leave(key visitKey) {
-	if r.depth > startDetectingCyclesAfter {
-		delete(r.visiting, key)
-	}
-	r.depth--
 }
 
 // mapv converts a Go map to a YAML mapping node with sorted keys.
