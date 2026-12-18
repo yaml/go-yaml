@@ -44,7 +44,8 @@ retry-macos-jobs() (
           ;;
       esac
       qualifies=$(jq -r '
-        .conclusion == "cancelled" and .steps == [] and .runner_name == ""
+        .conclusion == "cancelled" and .steps == [] and
+        has("runner_name") and (.runner_name == null or .runner_name == "")
       ' <<< "$job") || return 2
       if [[ $qualifies != true ]]; then
         echo "$name does not match an unassigned, cancelled job."
