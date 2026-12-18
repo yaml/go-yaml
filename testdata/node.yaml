@@ -2993,3 +2993,43 @@
           content:
           - {kind: Scalar, text: a}
           - {kind: Scalar, tag: '!!int', text: '1'}
+
+- node-test:
+    name: empty null value and key in a flow mapping
+    yaml: "{a: null, null: b}\n"
+    decode: false
+    node:
+      kind: Document
+      content:
+      - kind: Mapping
+        style: Flow
+        content:
+        - {kind: Scalar, text: a}
+        - {kind: Scalar, tag: '!!null'}
+        - {kind: Scalar, tag: '!!null'}
+        - {kind: Scalar, text: b}
+
+- node-test:
+    name: empty null key in a block mapping
+    yaml: "null: a\n"
+    decode: false
+    node:
+      kind: Document
+      content:
+      - kind: Mapping
+        content:
+        - {kind: Scalar, tag: '!!null'}
+        - {kind: Scalar, text: a}
+
+- node-test:
+    name: empty string stays quoted in a flow sequence
+    yaml: "[\"\", null]\n"
+    decode: false
+    node:
+      kind: Document
+      content:
+      - kind: Sequence
+        style: Flow
+        content:
+        - {kind: Scalar, tag: '!!str'}
+        - {kind: Scalar, tag: '!!null'}

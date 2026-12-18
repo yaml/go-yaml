@@ -26,6 +26,7 @@ TestYAMLSuite/DK95-01/EventComparisonTest
 TestYAMLSuite/DK95-01/LoadTest
 TestYAMLSuite/DK95-07/EventComparisonTest
 TestYAMLSuite/DK95-07/LoadTest
+TestYAMLSuite/F8F9/NodeRoundTripTest
 TestYAMLSuite/KK5P/LoadTest
 TestYAMLSuite/LX3P/LoadTest
 TestYAMLSuite/M2N8-00/LoadTest
