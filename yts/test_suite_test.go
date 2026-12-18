@@ -263,6 +263,35 @@ func runTest(t *testing.T, testPath string) {
 		}
 	})
 
+	// Loading into a Node and dumping that Node must not change the value.
+	// MarshalTest can't show this, since it dumps plain Go values.
+	t.Run("NodeRoundTripTest", func(t *testing.T) {
+		shouldSkipTest(t)
+		var directValue any
+		if err := loadFirstDocument(inYAML, &directValue); err != nil || expectError {
+			return
+		}
+		var node yaml.Node
+		if err := loadFirstDocument(inYAML, &node); err != nil {
+			t.Errorf("Test: %s\nDescription: %s\nError: Failed to load into a Node: %v", testPath, testDescription, err)
+			return
+		}
+		if node.IsZero() {
+			return // No document in the input
+		}
+		dumpedYAML, err := yaml.Dump(&node)
+		if err != nil {
+			t.Errorf("Test: %s\nDescription: %s\nError: Failed to dump Node: %v", testPath, testDescription, err)
+			return
+		}
+		var roundTripValue any
+		if err := loadFirstDocument(dumpedYAML, &roundTripValue); err != nil {
+			t.Errorf("Test: %s\nDescription: %s\nError: Failed to load dumped Node: %v\nDumped:\n%s", testPath, testDescription, err, dumpedYAML)
+		} else if !reflect.DeepEqual(roundTripValue, directValue) {
+			t.Errorf("Test: %s\nDescription: %s\nError: Node round trip changed the value\nExpected: %+v\nGot     : %+v\nDumped:\n%s", testPath, testDescription, directValue, roundTripValue, dumpedYAML)
+		}
+	})
+
 	t.Run("JSONComparisonTest", func(t *testing.T) {
 		shouldSkipTest(t)
 		var currentUnmarshaledValue any
