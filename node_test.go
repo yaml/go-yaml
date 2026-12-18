@@ -286,6 +286,42 @@ func TestNodeZeroEncodeDecode(t *testing.T) {
 	assert.ErrorMatches(t, `go-yaml load error in constructor at L1: cannot construct node with unknown kind: '0'`, err)
 }
 
+func TestNodeUnresolvedNullSequence(t *testing.T) {
+	null := &yaml.Node{Kind: yaml.ScalarNode, Value: "null"}
+	zero := &yaml.Node{}
+	seq := yaml.Node{Kind: yaml.SequenceNode, Content: []*yaml.Node{
+		{Kind: yaml.ScalarNode, Value: "before"},
+		null,
+		{Kind: yaml.AliasNode, Alias: null},
+		{Kind: yaml.ScalarNode, Value: "~"},
+		{Kind: yaml.ScalarNode},
+		zero,
+		{Kind: yaml.AliasNode, Alias: zero},
+		{Kind: yaml.ScalarNode, Style: yaml.SingleQuotedStyle, Value: "null"},
+		{Kind: yaml.ScalarNode, Value: "after"},
+	}}
+
+	for name, decode := range map[string]func(any) error{
+		"Decode": seq.Decode,
+		"Load":   func(v any) error { return seq.Load(v) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			before, quoted, after := "before", "null", "after"
+			var values []string
+			assert.NoError(t, decode(&values))
+			assert.DeepEqual(t, []string{
+				before, "", "", "", "", "", "", quoted, after,
+			}, values)
+
+			var pointers []*string
+			assert.NoError(t, decode(&pointers))
+			assert.DeepEqual(t, []*string{
+				&before, nil, nil, nil, nil, nil, nil, &quoted, &after,
+			}, pointers)
+		})
+	}
+}
+
 func TestNodeOmitEmpty(t *testing.T) {
 	var v struct {
 		A int
