@@ -1435,6 +1435,9 @@ func (emitter *Emitter) analyzeScalar(value []byte) error {
 	preceded_by_whitespace = true
 	for i, w := 0, 0; i < len(value); i += w {
 		w = width(value[i])
+		if w == 0 {
+			return invalidLeadingUTF8Octet
+		}
 		followed_by_whitespace = i+w >= len(value) || isBlank(value, i+w)
 
 		if i == 0 {
@@ -1793,6 +1796,9 @@ func (emitter *Emitter) writeTagContent(value []byte, need_whitespace bool) erro
 			}
 		} else {
 			w := width(value[i])
+			if w == 0 {
+				return invalidLeadingUTF8Octet
+			}
 			for k := 0; k < w; k++ {
 				octet := value[i]
 				i++
@@ -1960,7 +1966,7 @@ func (emitter *Emitter) writeDoubleQuotedScalar(value []byte, allow_breaks bool)
 
 	for i := 0; i < len(value); {
 		if !isPrintable(value, i) || (!emitter.unicode && !isASCII(value, i)) ||
-			isBOM(value, i) || isLineBreak(value, i) ||
+			isLineBreak(value, i) ||
 			value[i] == '"' || value[i] == '\\' {
 
 			octet := value[i]
@@ -1976,6 +1982,16 @@ func (emitter *Emitter) writeDoubleQuotedScalar(value []byte, allow_breaks bool)
 				w, v = 3, rune(octet&0x0F)
 			case octet&0xF8 == 0xF0:
 				w, v = 4, rune(octet&0x07)
+			default:
+				// we are not supposed to reach this point with an invalid leading UTF-8 octet
+				// as the caller should have ensured valid UTF-8 input.
+				// but we add this check as a safeguard.
+				return invalidLeadingUTF8Octet
+			}
+			if len(value)-i < w {
+				return EmitterError{
+					Message: "incomplete UTF-8 octet sequence",
+				}
 			}
 			for k := 1; k < w; k++ {
 				octet = value[i+k]
@@ -2350,15 +2366,22 @@ func (emitter *Emitter) putLineBreak() error {
 	return nil
 }
 
+var invalidLeadingUTF8Octet = EmitterError{
+	Message: "invalid leading UTF-8 octet",
+}
+
 // Copy a character from a string into buffer.
 func (emitter *Emitter) write(s []byte, i *int) error {
+	w := width(s[*i])
+	if w == 0 {
+		return invalidLeadingUTF8Octet
+	}
 	if emitter.buffer_pos+5 >= len(emitter.buffer) {
 		if err := emitter.flush(); err != nil {
 			return err
 		}
 	}
 	p := emitter.buffer_pos
-	w := width(s[*i])
 	switch w {
 	case 4:
 		emitter.buffer[p+3] = s[*i+3]
@@ -2372,7 +2395,7 @@ func (emitter *Emitter) write(s []byte, i *int) error {
 	case 1:
 		emitter.buffer[p+0] = s[*i+0]
 	default:
-		panic("unknown character width")
+		return invalidLeadingUTF8Octet
 	}
 	emitter.column++
 	emitter.buffer_pos += w
