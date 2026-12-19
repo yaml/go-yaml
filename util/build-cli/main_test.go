@@ -6,12 +6,59 @@ package main
 import (
 	"bytes"
 	"debug/buildinfo"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func cliRoot(t *testing.T) string {
+	t.Helper()
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cli := filepath.Join(root, "cmd", "go-yaml")
+	if _, err := os.Lstat(filepath.Join(cli, ".git")); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			t.Fatal("CLI tests need the cmd/go-yaml submodule, which is not initialized. \n" +
+				"Run `make cli-source` once in this checkout, then rerun the tests. \n" +
+				"This setup persists for future runs.")
+		}
+		t.Fatalf("check cmd/go-yaml submodule: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(cli, "go.mod")); err != nil {
+		t.Fatalf("initialized cmd/go-yaml submodule is missing go.mod: %v", err)
+	}
+	return root
+}
+
+func TestStageNativeDoesNotEditParentModuleWithoutCLI(t *testing.T) {
+	root := t.TempDir()
+	source := filepath.Join(root, "cmd", "go-yaml")
+	if err := os.MkdirAll(source, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	goMod := filepath.Join(root, "go.mod")
+	original := []byte("module example.org/root\n\ngo 1.18\n")
+	if err := os.WriteFile(goMod, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	err := stageNative(root, filepath.Join(root, ".cache", "cli-config"), "go")
+	if err == nil || !strings.Contains(err.Error(), "CLI source module is missing") {
+		t.Fatalf("stageNative error = %v, want missing CLI module", err)
+	}
+	got, err := os.ReadFile(goMod)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, original) {
+		t.Fatalf("parent go.mod changed: got %q, want %q", got, original)
+	}
+}
 
 func TestInspectConfig(t *testing.T) {
 	for _, tc := range []struct {
@@ -239,10 +286,7 @@ func TestInspectConfig(t *testing.T) {
 }
 
 func TestConfiguredTabIndentCLI(t *testing.T) {
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
+	root := cliRoot(t)
 	goTool, err := exec.LookPath("go")
 	if err != nil {
 		t.Fatal(err)
@@ -261,10 +305,7 @@ func TestConfiguredTabIndentCLI(t *testing.T) {
 }
 
 func TestConfiguredAliasDataCLI(t *testing.T) {
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
+	root := cliRoot(t)
 	goTool, err := exec.LookPath("go")
 	if err != nil {
 		t.Fatal(err)
@@ -344,10 +385,7 @@ func TestInspectAliasDataConfig(t *testing.T) {
 }
 
 func TestConfiguredErrorFormatCLI(t *testing.T) {
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
+	root := cliRoot(t)
 	goTool, err := exec.LookPath("go")
 	if err != nil {
 		t.Fatal(err)
@@ -410,10 +448,7 @@ func TestConfiguredErrorFormatCLI(t *testing.T) {
 }
 
 func TestConfiguredCLI(t *testing.T) {
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
+	root := cliRoot(t)
 	goTool, err := exec.LookPath("go")
 	if err != nil {
 		t.Fatal(err)
@@ -522,10 +557,7 @@ func TestConfiguredReferenceCLI(t *testing.T) {
 	if os.Getenv("GO_YAML_TEST_REFERENCE_PARSER") == "" {
 		t.Skip("run make test-reference-parser for the optional plugin")
 	}
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
+	root := cliRoot(t)
 	goTool, err := exec.LookPath("go")
 	if err != nil {
 		t.Fatal(err)
@@ -593,10 +625,7 @@ func TestConfiguredReferenceCLI(t *testing.T) {
 }
 
 func TestConfiguredMergeKeyCLI(t *testing.T) {
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
+	root := cliRoot(t)
 	goTool, err := exec.LookPath("go")
 	if err != nil {
 		t.Fatal(err)
