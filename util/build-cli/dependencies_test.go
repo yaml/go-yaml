@@ -97,10 +97,7 @@ func TestCoreConsumersWithoutTextTemplate(t *testing.T) {
 }
 
 func TestCLIWorkspaceUsesCheckout(t *testing.T) {
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
+	root := cliRoot(t)
 	cmd := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "go.yaml.in/yaml/v4")
 	cmd.Dir = filepath.Join(root, "cmd", "go-yaml")
 	workspace := filepath.Join(t.TempDir(), "go.work")
