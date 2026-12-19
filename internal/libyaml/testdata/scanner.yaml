@@ -1523,3 +1523,68 @@
     name: Tab before a root flow mapping used as a block key
     yaml: "\t{foo: bar}: baz\n"
     like: tab character where an indentation space is expected
+
+- scan-error:
+    name: Flow sequence entry on a line not indented under its block mapping key
+    yaml: |
+      flow: [a,
+      b]
+    like: not indented enough
+
+- scan-error:
+    name: Flow mapping key on a line not indented under its block sequence entry
+    yaml: |
+      - {a: 1,
+      b: 2}
+    like: not indented enough
+
+- scan-error:
+    name: Double quoted continuation line not indented under its block mapping key
+    yaml: |
+      quoted: "a
+      b"
+    like: continuation line that is not indented enough
+
+- scan-error:
+    name: Single quoted continuation line not indented under its block mapping key
+    yaml: |
+      quoted: 'a
+      b'
+    like: continuation line that is not indented enough
+
+- scan-error:
+    name: Closing quote on a line not indented under its block mapping key
+    yaml: |
+      quoted: "a
+      "
+    like: continuation line that is not indented enough
+
+- scan-error:
+    name: Flow sequence continuation lines indented under the key
+    yaml: |
+      flow: [a,
+        b]
+      quoted: "a
+        b"
+    want: false
+
+- scan-error:
+    name: Closing flow bracket at the parent indentation
+    yaml: |
+      flow: [
+        a,
+      ]
+      map: {
+        a: 1,
+      }
+    want: false
+
+- scan-error:
+    name: Root flow sequence and quoted scalar may start at column one
+    yaml: |
+      [a,
+      b]
+      ---
+      "a
+      b"
+    want: false
