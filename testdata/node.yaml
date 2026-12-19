@@ -2714,6 +2714,51 @@
         - kind: Sequence
           style: Flow
 
+# A key's line comment goes after an empty collection value, which is
+# written on the key's line, not before it.
+- node-test:
+    name: line comment on a key with an empty sequence value
+    decode: false
+    yaml: "items: [] # comment\nnext: 1\n"
+    node:
+      kind: Document
+      content:
+      - kind: Mapping
+        content:
+        - {kind: Scalar, text: items, line: '# comment'}
+        - kind: Sequence
+        - {kind: Scalar, text: next}
+        - {kind: Scalar, tag: '!!int', text: '1'}
+
+- node-test:
+    name: line comment on a key with an empty mapping value
+    decode: false
+    yaml: "a:\n  items: {} # comment\n  next: 1\n"
+    node:
+      kind: Document
+      content:
+      - kind: Mapping
+        content:
+        - {kind: Scalar, text: a}
+        - kind: Mapping
+          content:
+          - {kind: Scalar, text: items, line: '# comment'}
+          - kind: Mapping
+          - {kind: Scalar, text: next}
+          - {kind: Scalar, tag: '!!int', text: '1'}
+
+- node-test:
+    name: line comments on a key and its empty sequence value
+    decode: false
+    yaml: "items: [] # value\n"
+    node:
+      kind: Document
+      content:
+      - kind: Mapping
+        content:
+        - {kind: Scalar, text: items, line: '# key'}
+        - {kind: Sequence, line: '# value'}
+
 # More integer edge cases
 - node-test:
     name: negative integer
