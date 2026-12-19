@@ -792,6 +792,22 @@ func (emitter *Emitter) emitFlowMappingValue(event *Event, simple bool) error {
 			return err
 		}
 	}
+	isCollection := event.Type == MAPPING_START_EVENT ||
+		event.Type == SEQUENCE_START_EVENT
+	if isCollection && len(emitter.LineComment) > 0 {
+		// Collection start events carry no line comment, so a pending
+		// one belongs to the key.
+		// The value writes its opening indicator only later, so the ','
+		// written below would end the entry before the value.
+		// Write the comment after the ':' and continue the value on the
+		// next line instead.
+		if err := emitter.processLineComment(); err != nil {
+			return err
+		}
+		if err := emitter.writeIndent(); err != nil {
+			return err
+		}
+	}
 	if len(emitter.LineComment)+len(emitter.FootComment)+len(emitter.TailComment) > 0 {
 		emitter.states = append(emitter.states, EMIT_FLOW_MAPPING_TRAIL_KEY_STATE)
 	} else {
