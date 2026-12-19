@@ -219,11 +219,8 @@ func Register() error {
 }
 
 func TestExternalPluginCLI(t *testing.T) {
+	root := cliRoot(t)
 	module := pluginProxy(t)
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
 	goTool, err := exec.LookPath("go")
 	if err != nil {
 		t.Fatal(err)
