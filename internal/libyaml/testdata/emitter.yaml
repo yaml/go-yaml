@@ -1176,3 +1176,423 @@
     want:
     - '&::a::b'
     - '*::a::b'
+
+# Each malformed byte pattern is followed by its plain and double-quoted tests.
+- emit-error:
+    name: Reject invalid UTF-8 leading byte 0x80 in scalar value
+    conf:
+      unicode: true
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: true
+    - SCALAR_EVENT:
+        # gA== represents an invalid continuation byte [0x80]
+        # It could not be decoded into Unicode without using a binary representation
+        value: !!binary gA==
+        implicit: true
+        style: PLAIN_SCALAR_STYLE
+    want_as: true
+    as: EmitterError
+    want_messages:
+    - null
+    - null
+    - invalid leading UTF-8 octet
+
+- emit-error:
+    name: Reject invalid UTF-8 leading byte 0xFF in scalar value
+    conf:
+      unicode: true
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: true
+    - SCALAR_EVENT:
+        # /w== represents an invalid leading byte [0xFF]
+        value: !!binary /w==
+        implicit: true
+        style: PLAIN_SCALAR_STYLE
+    want_as: true
+    as: EmitterError
+    want_messages:
+    - null
+    - null
+    - invalid leading UTF-8 octet
+
+- emit-error:
+    name: Reject incomplete 2-byte UTF-8 sequence in scalar value (0xC2)
+    conf:
+      unicode: true
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: true
+    - SCALAR_EVENT:
+        # wg== represents an incomplete 2-byte UTF-8 sequence starting with [0xC2]
+        value: !!binary wg==
+        implicit: true
+        style: PLAIN_SCALAR_STYLE
+    want_as: true
+    as: EmitterError
+    want_messages:
+    - null
+    - null
+    - incomplete UTF-8 octet sequence
+
+- emit-error:
+    name: Reject incomplete 3-byte UTF-8 sequence in scalar value (0xE2)
+    conf:
+      unicode: true
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: true
+    - SCALAR_EVENT:
+        # 4g== represents an incomplete 3-byte UTF-8 sequence starting with [0xE2]
+        value: !!binary 4g==
+        implicit: true
+        style: PLAIN_SCALAR_STYLE
+    want_as: true
+    as: EmitterError
+    want_messages:
+    - null
+    - null
+    - incomplete UTF-8 octet sequence
+
+- emit-error:
+    name: Reject incomplete 3-byte UTF-8 sequence in scalar value (0xEE)
+    conf:
+      unicode: true
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: true
+    - SCALAR_EVENT:
+        # 7g== represents an incomplete 3-byte UTF-8 sequence starting with [0xEE]
+        value: !!binary 7g==
+        implicit: true
+        style: PLAIN_SCALAR_STYLE
+    want_as: true
+    as: EmitterError
+    want_messages:
+    - null
+    - null
+    - incomplete UTF-8 octet sequence
+
+- emit-error:
+    name: Reject incomplete 3-byte UTF-8 sequence in scalar value (0xEF)
+    conf:
+      unicode: true
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: true
+    - SCALAR_EVENT:
+        # 7w== represents an incomplete 3-byte UTF-8 sequence starting with [0xEF]
+        value: !!binary 7w==
+        implicit: true
+        style: PLAIN_SCALAR_STYLE
+    want_as: true
+    as: EmitterError
+    want_messages:
+    - null
+    - null
+    - incomplete UTF-8 octet sequence
+
+- emit-error:
+    name: Reject incomplete 4-byte UTF-8 sequence in scalar value (0xF0)
+    conf:
+      unicode: true
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: true
+    - SCALAR_EVENT:
+        # 8A== represents an incomplete 4-byte UTF-8 sequence starting with [0xF0]
+        value: !!binary 8A==
+        implicit: true
+        style: PLAIN_SCALAR_STYLE
+    want_as: true
+    as: EmitterError
+    want_messages:
+    - null
+    - null
+    - incomplete UTF-8 octet sequence
+- emit-error:
+    name: Reject truncated UTF-8 BOM in scalar value (0xEF 0xBB)
+    conf:
+      unicode: true
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: true
+    - SCALAR_EVENT:
+        # 77s= represents an incomplete 3-byte UTF-8 sequence starting with [0xEF, 0xBB]
+        value: !!binary 77s=
+        implicit: true
+        style: PLAIN_SCALAR_STYLE
+    want_as: true
+    as: EmitterError
+    want_messages:
+    - null
+    - null
+    - incomplete UTF-8 octet sequence
+
+- emit-error:
+    name: Reject invalid UTF-8 continuation byte in scalar value (0xC2 0x20)
+    conf:
+      unicode: true
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: true
+    - SCALAR_EVENT:
+        # wiA= represents an incomplete 2-byte UTF-8 sequence starting with [0xC2]
+        value: !!binary wiA=
+        implicit: true
+        style: PLAIN_SCALAR_STYLE
+    want_as: true
+    as: EmitterError
+    want_messages:
+    - null
+    - null
+    - invalid UTF-8 octet sequence
+
+- emit-error:
+    name: Reject overlong UTF-8 encoding in scalar value (0xE0 0x80 0x80)
+    conf:
+      unicode: true
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: true
+    - SCALAR_EVENT:
+        # 4ICA represents an overlong 3-byte UTF-8 sequence [0xE0, 0x80, 0x80]
+        value: !!binary 4ICA
+        implicit: true
+        style: PLAIN_SCALAR_STYLE
+    want_as: true
+    as: EmitterError
+    want_messages:
+    - null
+    - null
+    - invalid UTF-8 octet sequence
+
+- emit-error:
+    name: Reject UTF-8 encoded surrogate in scalar value (0xED 0xA0 0x80)
+    conf:
+      unicode: true
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: true
+    - SCALAR_EVENT:
+        # 7aCA represents an UTF-8 encoded surrogate [0xED, 0xA0, 0x80]
+        # It could not be decoded into Unicode without using a binary representation
+        value: !!binary 7aCA
+        implicit: true
+        style: PLAIN_SCALAR_STYLE
+    want_as: true
+    as: EmitterError
+    want_messages:
+    - null
+    - null
+    - invalid UTF-8 octet sequence
+
+- emit-error:
+    name: Reject code point above Unicode range in scalar value (0xF4 0x90 0x80 0x80)
+    conf:
+      unicode: true
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: true
+    - SCALAR_EVENT:
+        # 9JCAgA== represents a UTF-8 encoded code point above the Unicode range [0xF4, 0x90, 0x80, 0x80]
+        value: !!binary 9JCAgA==
+        implicit: true
+        style: PLAIN_SCALAR_STYLE
+    want_as: true
+    as: EmitterError
+    want_messages:
+    - null
+    - null
+    - invalid UTF-8 octet sequence
+
+- emit-error:
+    name: Reject invalid UTF-8 leading byte 0x80 in scalar tag
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: true
+    - SCALAR_EVENT:
+        # gA== represents an invalid leading byte [0x80]
+        # It could not be decoded into Unicode without using a binary representation
+        tag: !!binary gA==
+        value: value
+        implicit: false
+        style: PLAIN_SCALAR_STYLE
+    want_as: true
+    as: EmitterError
+    want_messages:
+    - null
+    - null
+    - invalid leading UTF-8 octet
+
+- emit-error:
+    name: Reject invalid UTF-8 leading byte 0x80 in scalar head comment
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: true
+    - SCALAR_EVENT:
+        value: value
+        # gA== represents an invalid leading byte [0x80]
+        # It could not be decoded into Unicode without using a binary representation
+        head-comment: !!binary gA==
+        implicit: true
+        style: PLAIN_SCALAR_STYLE
+    want_as: true
+    as: EmitterError
+    want_messages:
+    - null
+    - null
+    - invalid leading UTF-8 octet
+
+- emit-error:
+    name: Reject invalid UTF-8 leading byte 0xFF in scalar head comment
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: true
+    - SCALAR_EVENT:
+        value: value
+        # /w== represents an invalid leading byte [0xFF]
+        head-comment: !!binary /w==
+        implicit: true
+        style: PLAIN_SCALAR_STYLE
+    want_as: true
+    as: EmitterError
+    want_messages:
+    - null
+    - null
+    - invalid leading UTF-8 octet
+
+- emit-error:
+    name: Reject invalid UTF-8 continuation byte in scalar head comment (0xC2 0x20)
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: true
+    - SCALAR_EVENT:
+        value: value
+        # wiA= represents [0xC2, 0x20]
+        head-comment: !!binary wiA=
+        implicit: true
+        style: PLAIN_SCALAR_STYLE
+    want_as: true
+    as: EmitterError
+    want_messages:
+    - null
+    - null
+    - invalid UTF-8 octet sequence
+
+- emit-error:
+    name: Reject invalid UTF-8 leading byte 0x80 in alias anchor
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: true
+    - ALIAS_EVENT:
+        # gA== represents the invalid leading byte [0x80]
+        # It could not be decoded into Unicode without using a binary representation
+        anchor: !!binary gA==
+    want_as: true
+    as: EmitterError
+    want_messages:
+    - null
+    - null
+    - invalid leading UTF-8 octet
+
+- emit-error:
+    name: Reject invalid UTF-8 leading byte 0xFF in scalar tag
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: true
+    - SCALAR_EVENT:
+        # /w== represents [0xFF]
+        # It could not be decoded into Unicode without using a binary representation
+        tag: !!binary /w==
+        value: value
+        implicit: false
+        style: PLAIN_SCALAR_STYLE
+    want_as: true
+    as: EmitterError
+    want_messages:
+    - null
+    - null
+    - invalid leading UTF-8 octet
+
+- emit-error:
+    name: Reject invalid UTF-8 continuation byte in scalar tag (0xC2 0x20)
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: true
+    - SCALAR_EVENT:
+        # wiA= represents [0xC2, 0x20]
+        # It could not be decoded into Unicode without using a binary representation
+        tag: !!binary wiA=
+        value: value
+        implicit: false
+        style: PLAIN_SCALAR_STYLE
+    want_as: true
+    as: EmitterError
+    want_messages:
+    - null
+    - null
+    - invalid UTF-8 octet sequence
+
+- emit-error:
+    name: Reject invalid UTF-8 UTF-8 in tag directive handle (0xC2 0x20)
+    data:
+    - STREAM_START_EVENT:
+        encoding: UTF8_ENCODING
+    - DOCUMENT_START_EVENT:
+        implicit: true
+        tag-directives:
+        # !!binary decodes IcIgIQ== to [0x21, 0xC2, 0x20, 0x21]:
+        # leading !, malformed UTF-8 bytes 0xC2 0x20, trailing !.
+        # 0x20 is not a valid continuation byte for 0xC2.
+        - handle: !!binary IcIgIQ==
+          prefix: 'tag:'
+    - SCALAR_EVENT:
+        value: x
+        implicit: true
+        style: PLAIN_SCALAR_STYLE
+    want_as: true
+    as: EmitterError
+    want_messages:
+    - null
+    - null
+    - invalid UTF-8 octet sequence

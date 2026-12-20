@@ -270,6 +270,7 @@ type EventSpec struct {
 	Anchor           string                `yaml:"anchor"`
 	Tag              string                `yaml:"tag"`
 	Value            string                `yaml:"value"`
+	HeadComment      string                `yaml:"head-comment"`
 	Style            string                `yaml:"style"`
 	VersionDirective *VersionDirectiveSpec `yaml:"version-directive"`
 	TagDirectives    []TagDirectiveSpec    `yaml:"tag-directives"`
@@ -678,7 +679,7 @@ func CreateEventFromSpec(t *testing.T, spec EventSpec) Event {
 		if spec.Style != "" {
 			style = ParseScalarStyle(t, spec.Style)
 		}
-		return NewScalarEvent(
+		event := NewScalarEvent(
 			[]byte(spec.Anchor),
 			[]byte(spec.Tag),
 			[]byte(spec.Value),
@@ -686,6 +687,8 @@ func CreateEventFromSpec(t *testing.T, spec EventSpec) Event {
 			spec.QuotedImplicit,
 			style,
 		)
+		event.HeadComment = []byte(spec.HeadComment)
+		return event
 
 	case SEQUENCE_START_EVENT:
 		style := BLOCK_SEQUENCE_STYLE
@@ -917,7 +920,59 @@ func RunEmitTest(t *testing.T, tc TestCase) {
 	var output []byte
 	var emitter *Emitter
 
-	if tc.Type == "emit-config" {
+	if tc.Type == "emit-error" {
+		e := NewEmitter()
+		emitter = &e
+		emitter.SetOutputString(&output)
+		ConfigureEmitter(emitter, tc.Config)
+
+		if len(tc.Events) != len(tc.WantMessages) {
+			t.Fatalf("number of events and expected messages do not match (%d != %d)", len(tc.Events), len(tc.WantMessages))
+		}
+
+		var err error
+		for i := range events {
+			err = emitter.Emit(&events[i])
+
+			want := tc.WantMessages[i]
+
+			switch want := want.(type) {
+			case nil:
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				continue
+			case string:
+				if err == nil {
+					t.Fatalf("expected error containing %q, got nil", want)
+				}
+
+				if tc.WantAs {
+					switch tc.As {
+					case "EmitterError":
+						var ee EmitterError
+						if !errors.As(err, &ee) {
+							t.Errorf("expected error of type %T, got %T", ee, err)
+						}
+					case "":
+						t.Fatal("unsupported error type: empty string: define want_as")
+					default:
+						t.Fatalf("unsupported error type: %v", tc.As)
+					}
+				}
+
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("error message should contain %q, got %v", want, err)
+				}
+
+			default:
+				t.Fatalf("unsupported want type: %T", want)
+			}
+		}
+
+		assert.Equal(t, "", string(output))
+		return
+	} else if tc.Type == "emit-config" {
 		e := NewEmitter()
 		emitter = &e
 		emitter.SetOutputString(&output)
