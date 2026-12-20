@@ -686,6 +686,12 @@ func (c *Constructor) mapping(n *Node, out reflect.Value) (good bool) {
 		out.Set(reflect.MakeMap(outt))
 		mapIsNew = true
 	}
+	// Differently spelled keys can become equal in the destination map.
+	// Track only this mapping, since out may already contain entries.
+	var seen map[any]int
+	if c.UniqueKeys && l > 2 && needsDecodedKeyCheck(n, kt) {
+		seen = make(map[any]int, l/2)
+	}
 	for i := 0; i < l; i += 2 {
 		k := reflect.New(kt).Elem()
 		if c.Construct(n.Content[i], k) {
@@ -695,6 +701,14 @@ func (c *Constructor) mapping(n *Node, out reflect.Value) (good bool) {
 			}
 			if kkind == reflect.Map || kkind == reflect.Slice {
 				c.failUnhashableKey(k.Interface(), n.Content[i])
+			}
+			if seen != nil {
+				key := k.Interface()
+				if line, ok := seen[key]; ok {
+					c.duplicateKey(n.Content[i], line)
+					continue
+				}
+				seen[key] = n.Content[i].Line
 			}
 			e := reflect.New(et).Elem()
 			if c.Construct(n.Content[i+1], e) || n.Content[i+1].ShortTag() == nullTag && (mapIsNew || !out.MapIndex(k).IsValid()) {
@@ -778,6 +792,21 @@ func (c *Constructor) mappingStruct(n, original *Node, out reflect.Value) (good 
 	}
 
 	return true
+}
+
+// needsDecodedKeyCheck skips the extra lookup table when string scalars
+// keep the spelling already checked by checkMappingKeys. Named string
+// types may implement custom unmarshaling, and aliases can change the key.
+func needsDecodedKeyCheck(n *Node, kt reflect.Type) bool {
+	if kt != reflect.TypeOf("") && kt != ifaceType {
+		return true
+	}
+	for i := 0; i < len(n.Content); i += 2 {
+		if !n.Content[i].indicatedString() {
+			return true
+		}
+	}
+	return false
 }
 
 // isStringMap checks if a MappingNode has only string or merge keys.

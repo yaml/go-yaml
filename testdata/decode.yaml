@@ -700,6 +700,16 @@
       a:
         b: c
 
+- decode:
+    name: numeric key spellings stay distinct in a string map
+    yaml: |
+      1: first
+      0x1: second
+    type: map[string]string
+    want:
+      '1': first
+      '0x1': second
+
 # Omitted keys
 - decode:
     name: omitted key with an omitted value
