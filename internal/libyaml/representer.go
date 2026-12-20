@@ -8,6 +8,7 @@
 package libyaml
 
 import (
+	"bytes"
 	"encoding"
 	"math"
 	"reflect"
@@ -149,6 +150,34 @@ func (r *Representer) represent(tag string, in reflect.Value) *Node {
 	}
 }
 
+type mapEntry struct {
+	key   reflect.Value
+	value reflect.Value
+
+	sortVal []byte
+}
+
+// sortValue returns a cached key used to order entries whose keys tie.
+// Scalars use their represented node, which avoids building a full emitter
+// through Dump; other values fall back to their dumped YAML.
+func (me *mapEntry) sortValue(r *Representer) []byte {
+	if me.sortVal != nil {
+		return me.sortVal
+	}
+	var key []byte
+	if n := r.represent("", me.value); n.Kind == ScalarNode {
+		key = []byte(n.Tag + " " + n.Value)
+	} else {
+		var err error
+		key, err = Dump(me.value.Interface())
+		if err != nil {
+			failDump(RepresenterStage, err, r.formatDumpError)
+		}
+	}
+	me.sortVal = key
+	return key
+}
+
 // mapv converts a Go map to a YAML mapping node with sorted keys.
 func (r *Representer) mapv(tag string, in reflect.Value) *Node {
 	if tag == "" {
@@ -160,12 +189,29 @@ func (r *Representer) mapv(tag string, in reflect.Value) *Node {
 		style = FlowStyle
 	}
 
-	keys := keyList(in.MapKeys())
-	sort.Sort(keys)
-	content := make([]*Node, 0, len(keys)*2)
-	for _, k := range keys {
-		content = append(content, r.represent("", k))
-		content = append(content, r.represent("", in.MapIndex(k)))
+	// Using MapRange is needed to deal with a map containing NaN keys.
+	iter := in.MapRange()
+	entries := make([]mapEntry, 0, in.Len())
+	for iter.Next() {
+		entries = append(entries, mapEntry{key: iter.Key(), value: iter.Value()})
+	}
+
+	sort.Slice(entries, func(i, j int) bool {
+		if c := keyCompare(entries[i].key, entries[j].key); c != 0 {
+			return c < 0
+		}
+
+		// this is usually for keys that are considered equal according to keyCompare:
+		// - NaN values
+		// - two pointer to the same underlying value
+
+		return bytes.Compare(entries[i].sortValue(r), entries[j].sortValue(r)) < 0
+	})
+
+	content := make([]*Node, 0, len(entries)*2)
+	for _, e := range entries {
+		content = append(content, r.represent("", e.key))
+		content = append(content, r.represent("", e.value))
 	}
 
 	return &Node{
@@ -441,8 +487,11 @@ func (l keyList) Swap(i, j int) { l[i], l[j] = l[j], l[i] }
 // numerically, strings sort with natural number ordering, and mixed types
 // sort by kind.
 func (l keyList) Less(i, j int) bool {
-	a := l[i]
-	b := l[j]
+	return keyCompare(l[i], l[j]) < 0
+}
+
+// keyCompare returns -1, 0 or 1 when a sorts before, equal to or after b.
+func keyCompare(a, b reflect.Value) int {
 	ak := a.Kind()
 	bk := b.Kind()
 	aPointerDepth := 0
@@ -473,36 +522,36 @@ func (l keyList) Less(i, j int) bool {
 		aNaN := math.IsNaN(af)
 		bNaN := math.IsNaN(bf)
 		if aNaN != bNaN {
-			return aNaN
+			return lessToCmp(aNaN)
 		}
 		if aNaN {
 			if ak != bk {
-				return ak < bk
+				return lessToCmp(ak < bk)
 			}
-			return aPointerDepth < bPointerDepth
+			return cmpInt(aPointerDepth, bPointerDepth)
 		}
 		if af != bf {
-			return af < bf
+			return lessToCmp(af < bf)
 		}
 		if ak != bk {
-			return ak < bk
+			return lessToCmp(ak < bk)
 		}
 		if af == 0 && math.Signbit(af) != math.Signbit(bf) {
-			return math.Signbit(af)
+			return lessToCmp(math.Signbit(af))
 		}
 		if numLess(a, b) {
-			return true
+			return -1
 		}
 		if numLess(b, a) {
-			return false
+			return 1
 		}
-		return aPointerDepth < bPointerDepth
+		return cmpInt(aPointerDepth, bPointerDepth)
 	}
 	if ak != reflect.String || bk != reflect.String {
 		if ak != bk {
-			return ak < bk
+			return lessToCmp(ak < bk)
 		}
-		return aPointerDepth < bPointerDepth
+		return cmpInt(aPointerDepth, bPointerDepth)
 	}
 	ar, br := []rune(a.String()), []rune(b.String())
 	digits := false
@@ -514,14 +563,13 @@ func (l keyList) Less(i, j int) bool {
 		al := unicode.IsLetter(ar[i])
 		bl := unicode.IsLetter(br[i])
 		if al && bl {
-			return ar[i] < br[i]
+			return lessToCmp(ar[i] < br[i])
 		}
 		if al || bl {
 			if digits {
-				return al
-			} else {
-				return bl
+				return lessToCmp(al)
 			}
+			return lessToCmp(bl)
 		}
 		var ai, bi int
 		var an, bn int64
@@ -571,17 +619,35 @@ func (l keyList) Less(i, j int) bool {
 		}
 
 		if an != bn {
-			return an < bn
+			return lessToCmp(an < bn)
 		}
 		if ai != bi {
-			return ai < bi
+			return lessToCmp(ai < bi)
 		}
-		return ar[i] < br[i]
+		return lessToCmp(ar[i] < br[i])
 	}
 	if len(ar) != len(br) {
-		return len(ar) < len(br)
+		return lessToCmp(len(ar) < len(br))
 	}
-	return aPointerDepth < bPointerDepth
+	return cmpInt(aPointerDepth, bPointerDepth)
+}
+
+// lessToCmp converts a "less" result for values known to differ.
+func lessToCmp(less bool) int {
+	if less {
+		return -1
+	}
+	return 1
+}
+
+func cmpInt(a, b int) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
 }
 
 // keyFloat returns a float value for v if it is a number/bool

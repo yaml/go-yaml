@@ -577,3 +577,67 @@ func formatListOrderIssues(t *testing.T, got, first []string) {
 		)
 	}
 }
+
+type countingYAMLMarshaler struct {
+	calls *int
+	value string
+}
+
+func (m countingYAMLMarshaler) MarshalYAML() (any, error) {
+	*m.calls++
+	return m.value, nil
+}
+
+func TestMapKeyOrderingCachesFallbackValues(t *testing.T) {
+	rawKeys := make(map[any]any)
+	calls := make([]int, 5)
+	for i := range calls {
+		rawKeys[math.NaN()] = countingYAMLMarshaler{
+			calls: &calls[i],
+			value: fmt.Sprintf("value %d", i),
+		}
+	}
+
+	if _, err := Dump(rawKeys); err != nil {
+		t.Fatalf("failed to dump rawKeys: %v", err)
+	}
+
+	for i, count := range calls {
+		if count != 2 {
+			t.Errorf("value %d was marshaled %d times, want once for sorting and once for output", i, count)
+		}
+	}
+}
+
+func TestMapKeyOrdering(t *testing.T) {
+	// This test ensures that map key ordering is consistent and stable.
+	// The actual test logic would go here, potentially using the functions defined above.
+
+	ptr := func(i any) any {
+		return &i
+	}
+
+	rawKeys := map[any]any{
+		math.NaN():  "first NaN",
+		math.NaN():  "second NaN",
+		uint(1):     "uint 1",
+		int(1):      "int 1",
+		ptr(int(1)): "ptr int 1",
+		ptr(int(1)): "ptr int 1 again",
+	}
+
+	first, err := Dump(rawKeys)
+	if err != nil {
+		t.Fatalf("failed to dump rawKeys: %v", err)
+	}
+
+	for i := 0; i < 500; i++ {
+		out, err := Dump(rawKeys)
+		if err != nil {
+			t.Fatalf("failed to dump rawKeys at iteration %d: %v", i, err)
+		}
+		if string(out) != string(first) {
+			t.Errorf("Dump output changed at iteration %d:\nGot:\n%s\nWant:\n%s", i, string(out), string(first))
+		}
+	}
+}
