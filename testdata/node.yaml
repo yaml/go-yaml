@@ -2993,3 +2993,128 @@
           content:
           - {kind: Scalar, text: a}
           - {kind: Scalar, tag: '!!int', text: '1'}
+
+# Tags that Marshal wrote in shorthand form that cannot be parsed back.
+# An empty suffix (other than "!" itself) is emitted in verbatim form, and
+# characters that are not allowed in a shorthand tag are percent-encoded so
+# the tag stays in shorthand form; either way the output round-trips.
+# See https://github.com/yaml/go-yaml/issues/519
+- node-test:
+    name: empty suffix tag !! is emitted in verbatim form
+    yaml: "!<tag:yaml.org,2002:> x\n"
+    roundtrip: true
+    node:
+      kind: Document
+      content:
+      - kind: Scalar
+        tag: '!!'
+        text: x
+
+- node-test:
+    name: comma in tag is percent-encoded
+    yaml: "!%2C0 x\n"
+    roundtrip: true
+    node:
+      kind: Document
+      content:
+      - kind: Scalar
+        tag: '!,0'
+        text: x
+
+- node-test:
+    name: comma in tag suffix is percent-encoded
+    yaml: "!foo%2Cbar x\n"
+    roundtrip: true
+    node:
+      kind: Document
+      content:
+      - kind: Scalar
+        tag: '!foo,bar'
+        text: x
+
+- node-test:
+    name: brackets in tag are percent-encoded
+    yaml: "!a%5Bb%5D x\n"
+    roundtrip: true
+    node:
+      kind: Document
+      content:
+      - kind: Scalar
+        tag: '!a[b]'
+        text: x
+
+- node-test:
+    name: space in tag is percent-encoded
+    yaml: "!a%20b x\n"
+    roundtrip: true
+    node:
+      kind: Document
+      content:
+      - kind: Scalar
+        tag: '!a b'
+        text: x
+
+- node-test:
+    name: non-ASCII character in tag is percent-encoded
+    yaml: "!caf%C3%A9 x\n"
+    roundtrip: true
+    node:
+      kind: Document
+      content:
+      - kind: Scalar
+        tag: '!café'
+        text: x
+
+- node-test:
+    name: braces in tag are percent-encoded
+    yaml: "!a%7Bb%7D x\n"
+    roundtrip: true
+    node:
+      kind: Document
+      content:
+      - kind: Scalar
+        tag: '!a{b}'
+        text: x
+
+- node-test:
+    name: percent in tag stays shorthand as %25
+    yaml: "!!100%25 x\n"
+    roundtrip: true
+    node:
+      kind: Document
+      content:
+      - kind: Scalar
+        tag: '!!100%'
+        text: x
+
+- node-test:
+    name: literal %20 in tag stays shorthand as %2520
+    yaml: "!!100%2520 x\n"
+    roundtrip: true
+    node:
+      kind: Document
+      content:
+      - kind: Scalar
+        tag: '!!100%20'
+        text: x
+
+- node-test:
+    name: valid shorthand tag !!str is unaffected
+    yaml: "x\n"
+    roundtrip: true
+    node:
+      kind: Document
+      content:
+      - kind: Scalar
+        text: x
+
+- node-test:
+    name: tag ! itself is emitted as !
+    yaml: "! x\n"
+    roundtrip: true
+    node:
+      kind: Document
+      content:
+      - kind: Scalar
+        tag: '!'
+        text: x
