@@ -20,40 +20,39 @@ const startDetectingCyclesAfter = 1000
 // Like the representer that owns it, it is not safe for concurrent use.
 type cycleDetector struct {
 	depth    int
-	visiting map[visitKey]struct{}
+	visiting map[cycleKey]struct{}
 }
 
-// visitKey identifies a map, slice or pointer during cycle detection.
+// cycleKey identifies a map, slice or pointer during cycle detection.
 // The type is part of the key because a pointer to a struct and a pointer
 // to its first field share the same address.
-type visitKey struct {
+type cycleKey struct {
 	ptr uintptr
 	len int
 	typ reflect.Type
 }
 
-// cycleKey returns the key that identifies a map, slice or pointer during
-// cycle detection.
-// It returns false for values that cannot be part of a cycle.
-func cycleKey(in reflect.Value) (visitKey, bool) {
+// needsCycleDetection reports whether a value can be part of a cycle, that is
+// a non-nil map or pointer or a non-empty slice, and returns its key.
+func needsCycleDetection(in reflect.Value) (cycleKey, bool) {
 	switch in.Kind() {
 	case reflect.Map, reflect.Pointer:
 		if !in.IsNil() {
-			return visitKey{in.Pointer(), 0, in.Type()}, true
+			return cycleKey{in.Pointer(), 0, in.Type()}, true
 		}
 	case reflect.Slice:
 		if in.Len() > 0 {
-			return visitKey{in.Pointer(), in.Len(), in.Type()}, true
+			return cycleKey{in.Pointer(), in.Len(), in.Type()}, true
 		}
 	}
-	return visitKey{}, false
+	return cycleKey{}, false
 }
 
 // enter records a value as being on the current path.
 // It returns false if the value is already on the path, which means the
 // value contains itself.
 // Values are only recorded past startDetectingCyclesAfter.
-func (c *cycleDetector) enter(key visitKey) bool {
+func (c *cycleDetector) enter(key cycleKey) bool {
 	c.depth++
 	if c.depth <= startDetectingCyclesAfter {
 		return true
@@ -62,7 +61,7 @@ func (c *cycleDetector) enter(key visitKey) bool {
 		return false
 	}
 	if c.visiting == nil {
-		c.visiting = make(map[visitKey]struct{})
+		c.visiting = make(map[cycleKey]struct{})
 	}
 	c.visiting[key] = struct{}{}
 	return true
@@ -70,7 +69,7 @@ func (c *cycleDetector) enter(key visitKey) bool {
 
 // leave removes a value recorded by enter from the current path.
 // Deleting a key that was never recorded is a no-op, so it always deletes.
-func (c *cycleDetector) leave(key visitKey) {
+func (c *cycleDetector) leave(key cycleKey) {
 	delete(c.visiting, key)
 	c.depth--
 }

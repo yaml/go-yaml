@@ -14,9 +14,9 @@ import (
 
 func TestCycleDetectorLeavesNoState(t *testing.T) {
 	var c cycleDetector
-	keys := make([]visitKey, startDetectingCyclesAfter+10)
+	keys := make([]cycleKey, startDetectingCyclesAfter+10)
 	for i := range keys {
-		keys[i] = visitKey{ptr: uintptr(i + 1)}
+		keys[i] = cycleKey{ptr: uintptr(i + 1)}
 	}
 
 	// Go past the limit and back out, twice.
@@ -36,9 +36,9 @@ func TestCycleDetectorLeavesNoState(t *testing.T) {
 func TestCycleDetectorFindsRepeatPastLimit(t *testing.T) {
 	var c cycleDetector
 	for i := 0; i < startDetectingCyclesAfter; i++ {
-		assert.True(t, c.enter(visitKey{ptr: uintptr(i + 1)}))
+		assert.True(t, c.enter(cycleKey{ptr: uintptr(i + 1)}))
 	}
-	self := visitKey{ptr: 1 << 20}
+	self := cycleKey{ptr: 1 << 20}
 	assert.True(t, c.enter(self))
 	assert.False(t, c.enter(self))
 }
