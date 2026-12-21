@@ -2079,6 +2079,83 @@
           style: Flow
           content: [{kind: Scalar, tag: '!!int', text: '3'}, {kind: Scalar, tag: '!!int', text: '4'}]
 
+# A line comment ends the line, so the next separator must be indented
+- node-test:
+    name: flow sequence in mapping with line comments on items
+    roundtrip: true
+    yaml: |
+      key: [{a: 1} # first
+        , {b: 2} # second
+      ]
+    node:
+      kind: Document
+      content:
+      - kind: Mapping
+        content:
+        - {kind: Scalar, text: key}
+        - kind: Sequence
+          style: Flow
+          content:
+          - kind: Mapping
+            style: Flow
+            line: '# first'
+            content: [{kind: Scalar, text: a}, {kind: Scalar, tag: '!!int', text: '1'}]
+          - kind: Mapping
+            style: Flow
+            line: '# second'
+            content: [{kind: Scalar, text: b}, {kind: Scalar, tag: '!!int', text: '2'}]
+
+- node-test:
+    name: flow mapping in mapping with line comments on values
+    roundtrip: true
+    yaml: |
+      key: {a: [1] # first
+        , b: [2] # second
+      }
+    node:
+      kind: Document
+      content:
+      - kind: Mapping
+        content:
+        - {kind: Scalar, text: key}
+        - kind: Mapping
+          style: Flow
+          content:
+          - {kind: Scalar, text: a}
+          - kind: Sequence
+            style: Flow
+            line: '# first'
+            content: [{kind: Scalar, tag: '!!int', text: '1'}]
+          - {kind: Scalar, text: b}
+          - kind: Sequence
+            style: Flow
+            line: '# second'
+            content: [{kind: Scalar, tag: '!!int', text: '2'}]
+
+- node-test:
+    name: flow sequence in block sequence with line comments on items
+    roundtrip: true
+    yaml: |
+      - [{a: 1} # first
+        , {b: 2} # second
+      ]
+    node:
+      kind: Document
+      content:
+      - kind: Sequence
+        content:
+        - kind: Sequence
+          style: Flow
+          content:
+          - kind: Mapping
+            style: Flow
+            line: '# first'
+            content: [{kind: Scalar, text: a}, {kind: Scalar, tag: '!!int', text: '1'}]
+          - kind: Mapping
+            style: Flow
+            line: '# second'
+            content: [{kind: Scalar, text: b}, {kind: Scalar, tag: '!!int', text: '2'}]
+
 # Literal and folded variations
 - node-roundtrip:
     name: folded heading then more-indented block
