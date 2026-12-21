@@ -456,6 +456,41 @@
     want: |
       foo: '<<'
 
+# YAML 1.1 value indicator
+- marshal:
+    name: Marshal - equals sign as a mapping value
+    data:
+      foo: '='
+    type: map[string]any
+    want: |
+      foo: "="
+
+- encode:
+    name: equals sign as a document
+    data: '='
+    type: string
+    want: |
+      "="
+
+- dump:
+    name: v4 defaults - only quote the exact equals sign
+    data:
+      items: ['=', '==', 'a=b']
+    type: map[string][]string
+    want: |
+      items:
+      - '='
+      - ==
+      - a=b
+
+- dump:
+    name: equals sign as a regular mapping key
+    data:
+      '=': value
+    type: map[string]any
+    want: |
+      '=': value
+
 # Long strings
 - marshal:
     name: long string no wrapping

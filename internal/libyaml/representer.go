@@ -298,7 +298,7 @@ func (r *Representer) stringv(tag string, in reflect.Value) *Node {
 		tag = strTag
 		// Check if this string needs quoting for compatibility
 		// even though it would resolve as !!str
-		needsQuoting = isBase60Float(s) || isOldBool(s) || looksLikeMerge(s)
+		needsQuoting = isBase60Float(s) || isOldBool(s) || isYAML11Key(s)
 	}
 
 	// Set the style based on content
@@ -600,10 +600,9 @@ func isOldBool(s string) (result bool) {
 	}
 }
 
-// looksLikeMerge returns true if the given string is the merge indicator "<<".
-//
-// When encoding a scalar with this exact value, it must be quoted to prevent it
-// from being interpreted as a merge indicator during decoding.
-func looksLikeMerge(s string) (result bool) {
-	return s == "<<"
+// isYAML11Key reports whether a plain string could resolve to the
+// YAML 1.1 merge key (!!merge) or value key (!!value) tag.
+// Some readers resolve these tags even outside mapping keys.
+func isYAML11Key(s string) bool {
+	return s == "<<" || s == "="
 }

@@ -326,6 +326,7 @@ Controls which type of quotes to use when quoting is required by the YAML spec.
 Quoting is required for:
 
 - Strings that look like other YAML types (true, false, null, 123, etc.)
+- The strings `<<` and `=`, which some YAML 1.1 readers treat as special keys
 - Strings with leading/trailing whitespace
 - Strings containing special YAML syntax characters
 - Empty strings in certain contexts
