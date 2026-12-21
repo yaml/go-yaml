@@ -314,6 +314,13 @@ For v4-specific implementations, use `go.yaml.in/yaml/v4.Node`.
 The legacy callback signature `UnmarshalYAML(func(any) error) error` is still
 recognized and can be used across v2, v3, and v4.
 
+### Under-indented flow and quoted lines
+
+A flow collection or quoted scalar that continues on a line not indented
+past its parent block, such as a quoted `description` that wraps back to
+the key's column in the Docker Engine API specs v1.25 to v1.38, is invalid
+YAML and now fails to load instead of being accepted.
+
 ## Migration Strategies
 
 ### Strategy 1: Minimal Change (Fastest)

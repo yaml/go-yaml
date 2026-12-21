@@ -1632,10 +1632,35 @@
     like: continuation line that is not indented enough
 
 - scan-error:
+    name: Plain scalar in a flow sequence wrapping to its block mapping key column
+    yaml: |
+      flow: [a
+      b]
+    like: not indented enough
+
+- scan-error:
+    name: Plain scalar in a flow mapping wrapping to its block mapping key column
+    yaml: |
+      flow: {a: b
+      c}
+    like: not indented enough
+
+- scan-error:
+    name: Plain scalar in a flow sequence wrapping under a block sequence entry
+    yaml: |
+      - [a
+      b]
+    like: not indented enough
+
+- scan-error:
     name: Flow sequence continuation lines indented under the key
     yaml: |
       flow: [a,
         b]
+      plain: [a
+        b]
+      map: {a: b
+        c}
       quoted: "a
         b"
     want: false
@@ -1655,6 +1680,9 @@
     name: Root flow sequence and quoted scalar may start at column one
     yaml: |
       [a,
+      b]
+      ---
+      [a
       b]
       ---
       "a
