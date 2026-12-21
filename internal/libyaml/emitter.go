@@ -682,6 +682,13 @@ func (emitter *Emitter) emitFlowSequenceItem(event *Event, first, trail bool) er
 	}
 
 	if !first && !trail {
+		// A line comment on the previous item ends its line; indent before
+		// the separator so it does not start in column 1.
+		if emitter.column == 0 {
+			if err := emitter.writeIndent(); err != nil {
+				return err
+			}
+		}
 		if err := emitter.writeIndicator([]byte{','}, false, false, false); err != nil {
 			return err
 		}
@@ -769,6 +776,13 @@ func (emitter *Emitter) emitFlowMappingKey(event *Event, first, trail bool) erro
 	}
 
 	if !first && !trail {
+		// A line comment on the previous item ends its line; indent before
+		// the separator so it does not start in column 1.
+		if emitter.column == 0 {
+			if err := emitter.writeIndent(); err != nil {
+				return err
+			}
+		}
 		if err := emitter.writeIndicator([]byte{','}, false, false, false); err != nil {
 			return err
 		}
