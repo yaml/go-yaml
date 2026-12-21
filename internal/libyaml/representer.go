@@ -119,7 +119,8 @@ func (r *Representer) represent(tag string, in reflect.Value) *Node {
 	case nil:
 		return r.nilv()
 	}
-	if key, ok := cycleKey(in); ok {
+	if key, ok := needsCycleDetection(in); ok {
+		defer r.cycles.leave(key)
 		if !r.cycles.enter(key) {
 			failDumpf(
 				RepresenterStage,
@@ -128,7 +129,6 @@ func (r *Representer) represent(tag string, in reflect.Value) *Node {
 				in.Type().String(),
 			)
 		}
-		defer r.cycles.leave(key)
 	}
 	switch in.Kind() {
 	case reflect.Interface:
