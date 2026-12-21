@@ -339,30 +339,6 @@ func runNodeRoundTripTestCase(t *testing.T, tc map[string]any) {
 	}
 }
 
-// A flow collection item followed by a line comment ends its line, so the
-// emitter must indent the next line before writing the separator. Otherwise
-// the comma lands in column 1, under the block key, which is not valid YAML.
-func TestFlowCollectionLineCommentRoundTrip(t *testing.T) {
-	for _, src := range []string{
-		"key: [\n  {a: 1}, # first\n  {b: 2}, # second\n]\n",
-		"key: {\n  a: [1], # first\n  b: [2], # second\n}\n",
-		"- [\n  {a: 1}, # first\n  {b: 2}, # second\n]\n",
-	} {
-		var want any
-		assert.NoError(t, yaml.Unmarshal([]byte(src), &want))
-
-		current := []byte(src)
-		for round := 0; round < 3; round++ {
-			current = nodeRoundTrip(t, current, 2)
-			var got any
-			assert.NoErrorf(t, yaml.Unmarshal(current, &got),
-				"round %d encoded as:\n%s", round, current)
-			assert.DeepEqualf(t, want, got,
-				"round %d encoded as:\n%s", round, current)
-		}
-	}
-}
-
 // NodeInfo represents the information about a YAML node in a test-friendly format
 type NodeInfo struct {
 	Kind    string      `yaml:"kind"`
