@@ -2850,8 +2850,9 @@ func (parser *Parser) scanPlainScalar(token *Token) error {
 			}
 		}
 
-		// Check indentation level.
-		if parser.flow_level == 0 && parser.mark.Column < indent {
+		// Check indentation level. Inside a flow collection this ends the
+		// scalar, and fetchNextToken reports the under-indented line.
+		if parser.mark.Column < indent {
 			break
 		}
 	}
