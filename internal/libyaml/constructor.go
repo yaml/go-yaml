@@ -610,21 +610,23 @@ func (c *Constructor) sequence(n *Node, out reflect.Value) (good bool) {
 	}
 	et := out.Type().Elem()
 
-	j := 0
+	i := 0
 	for _, child := range n.Content {
 		e := reflect.New(et).Elem()
+		errorsBefore := len(c.TypeErrors)
 		if !c.Construct(child, e) {
-			if !isNullSequenceElement(child) {
+			// A hook can reject an unresolved null.
+			if len(c.TypeErrors) != errorsBefore || !isNullSequenceElement(child) {
 				continue
 			}
 			// An unresolved null may have allocated a pointer in prepare.
 			e = reflect.Zero(et)
 		}
-		out.Index(j).Set(e)
-		j++
+		out.Index(i).Set(e)
+		i++
 	}
 	if out.Kind() != reflect.Array {
-		out.Set(out.Slice(0, j))
+		out.Set(out.Slice(0, i))
 	}
 	if iface.IsValid() {
 		iface.Set(out)
