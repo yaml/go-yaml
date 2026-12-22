@@ -232,9 +232,13 @@ func (c *Constructor) checkMergeKey(value any, n *Node) {
 }
 
 func (c *Constructor) duplicateKey(n *Node, firstLine int) {
+	value := n.Value
+	if n.Kind == AliasNode && n.Alias != nil && n.Alias.Kind == ScalarNode {
+		value = n.Alias.Value
+	}
 	c.TypeErrors = append(c.TypeErrors, c.formatConstructorError(
 		fmt.Errorf("mapping key %#v already defined at line %d",
-			n.Value, firstLine),
+			value, firstLine),
 		Mark{Line: n.Line, Column: n.Column},
 	))
 }

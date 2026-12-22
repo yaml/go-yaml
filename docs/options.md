@@ -449,7 +449,8 @@ document.
 
 Controls duplicate key detection in mappings.
 When enabled, loading fails if duplicate keys are found.
-For Go maps, this includes keys that become equal after decoding.
+Go maps, including inline maps, also reject keys that become equal after
+decoding.
 For example, `1` and `0x1` both decode to the integer key `1` in a
 `map[any]any`, but stay distinct in a `map[string]string`.
 

@@ -61,3 +61,26 @@ func TestUniqueKeysReportsFirstOccurrence(t *testing.T) {
 		}
 	}
 }
+
+func TestUniqueKeysInlineMapAlias(t *testing.T) {
+	data := []byte("name: &key field\nfield: first\n*key : second\n")
+	var out struct {
+		Rest map[string]string `yaml:",inline"`
+	}
+	out.Rest = map[string]string{"field": "preset"}
+	err := yaml.Load(data, &out)
+	const want = `line 3: mapping key "field" already defined at line 2`
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("got %v, want an error containing %q", err, want)
+	}
+	if got := out.Rest["field"]; got != "first" {
+		t.Fatalf("got %q, want first", got)
+	}
+
+	if err := yaml.Load(data, &out, yaml.WithUniqueKeys(false)); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.Rest["field"]; got != "second" {
+		t.Fatalf("got %q, want second with duplicate keys allowed", got)
+	}
+}
