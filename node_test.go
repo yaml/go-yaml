@@ -322,6 +322,30 @@ func TestNodeUnresolvedNullSequence(t *testing.T) {
 	}
 }
 
+type rejectNullString string
+
+func (v *rejectNullString) UnmarshalYAML(n *yaml.Node) error {
+	if n.Value == "null" {
+		return errors.New("hook rejected a scalar")
+	}
+	*v = rejectNullString(n.Value)
+	return nil
+}
+
+func TestNodeRejectedNullSequence(t *testing.T) {
+	seq := yaml.Node{Kind: yaml.SequenceNode, Content: []*yaml.Node{
+		{Kind: yaml.ScalarNode, Value: "before"},
+		{Kind: yaml.ScalarNode, Value: "null"},
+		{Kind: yaml.ScalarNode, Value: "after"},
+		{Kind: yaml.ScalarNode, Tag: "!!null", Value: "null"},
+	}}
+
+	var values []rejectNullString
+	err := seq.Decode(&values)
+	assert.ErrorMatches(t, "hook rejected a scalar", err)
+	assert.DeepEqual(t, []rejectNullString{"before", "after", ""}, values)
+}
+
 func TestNodeOmitEmpty(t *testing.T) {
 	var v struct {
 		A int
