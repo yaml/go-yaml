@@ -315,6 +315,27 @@ func (e *YAMLError) Error() string {
 	return e.Err.Error()
 }
 
+// SubstituteError is returned by a [CustomUnmarshaler] to continue construction
+// with a different node or target, instead of reporting a failure.
+// At least one of Dereference and Once must be set.
+type SubstituteError struct {
+	// Node replaces the node being constructed.
+	// Nil keeps the current node.
+	Node *Node
+	// Dereference continues with the value held by the target interface,
+	// which must be a non-nil pointer.
+	// The unmarshaler stores that pointer before returning.
+	Dereference bool
+	// Once continues with the target's usual construction, without calling
+	// the custom unmarshaler for the same target again.
+	Once bool
+}
+
+// Error implements the error interface.
+func (e *SubstituteError) Error() string {
+	return fmt.Sprintf("substitute YAML node: node=%v dereference=%v once=%v", e.Node != nil, e.Dereference, e.Once)
+}
+
 // handleErr recovers from panics caused by yaml errors.
 // It's used in defer statements to convert YAMLError panics into regular errors.
 func handleErr(err *error) {
