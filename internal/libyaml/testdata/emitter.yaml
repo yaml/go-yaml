@@ -332,6 +332,59 @@
     yaml: "? 'a\n\n  b\n\n  '\n: value\n"
     want: "? 'a\n\n  b\n\n  '\n: value\n"
 
+- roundtrip:
+    name: Single quoted Duck scalar before another block sequence item
+    yaml: |
+      - ' Get quacked.
+
+        - Duck
+
+        '
+      - next
+    want: |
+      - ' Get quacked.
+
+        - Duck
+
+        '
+      - next
+
+- roundtrip:
+    name: Single quoted scalar with multiple final breaks inside a flow value
+    yaml: |
+      key: ['a
+
+          b
+
+
+          ', next]
+      after: done
+    want: |
+      key: ['a
+
+          b
+
+
+          ', next]
+      after: done
+
+- roundtrip:
+    name: Single quoted line breaks before a sibling in a nested mapping
+    yaml: |
+      outer:
+        blank: '
+
+
+          '
+        after: done
+    want: |
+      outer:
+        blank: '
+
+
+          '
+        after: done
+
 - emit:
     name: Double quoted scalar
     data:
