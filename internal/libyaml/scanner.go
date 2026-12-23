@@ -745,6 +745,16 @@ func isSpaceOrZero(b []byte, i int) bool {
 		b[i] == 0)
 }
 
+// Check if a document indicator, "---" or "...", starts at the current
+// position. The caller must have at least 4 characters in the buffer.
+func (parser *Parser) atDocumentIndicator() bool {
+	b, i := parser.buffer, parser.buffer_pos
+	return parser.mark.Column == 1 &&
+		((b[i] == '-' && b[i+1] == '-' && b[i+2] == '-') ||
+			(b[i] == '.' && b[i+1] == '.' && b[i+2] == '.')) &&
+		isBlankOrZero(b, i+3)
+}
+
 // Check if the character is a line break, space, tab, or NUL.
 func isBlankOrZero(b []byte, i int) bool {
 	// return isBlank(b, i) || isBreakOrZero(b, i)
@@ -1971,6 +1981,27 @@ func (parser *Parser) scanBlockScalarBreaks(indent *int, breaks *[]byte, start_m
 		*end_mark = parser.mark
 	}
 
+	// When the indentation is auto-detected, the first non-empty line sets
+	// it, and no leading empty line may have more spaces than that line.
+	// A line indented no more than the parent node, or a document marker,
+	// ends the scalar instead and is not checked.
+	if *indent == 0 && parser.mark.Column < max_indent &&
+		parser.mark.Column > parser.indent &&
+		!isZeroChar(parser.buffer, parser.buffer_pos) {
+		if parser.unread < 4 {
+			if err := parser.updateBuffer(4); err != nil {
+				return err
+			}
+		}
+		if !parser.atDocumentIndicator() {
+			return parser.formatScannerErrorContext(
+				"while scanning a block scalar", start_mark,
+				"found a leading empty line with more spaces "+
+					"than the first non-empty line",
+				parser.mark)
+		}
+	}
+
 	// Count a final space-only line, including one shorter than the indent.
 	// An unterminated header and EOF immediately after a break add no line.
 	if isZeroChar(parser.buffer, parser.buffer_pos) &&
@@ -2339,14 +2370,7 @@ func (parser *Parser) scanFlowScalar(token *Token, single bool) error {
 			}
 		}
 
-		if parser.mark.Column == 1 &&
-			((parser.buffer[parser.buffer_pos+0] == '-' &&
-				parser.buffer[parser.buffer_pos+1] == '-' &&
-				parser.buffer[parser.buffer_pos+2] == '-') ||
-				(parser.buffer[parser.buffer_pos+0] == '.' &&
-					parser.buffer[parser.buffer_pos+1] == '.' &&
-					parser.buffer[parser.buffer_pos+2] == '.')) &&
-			isBlankOrZero(parser.buffer, parser.buffer_pos+3) {
+		if parser.atDocumentIndicator() {
 			return parser.formatScannerErrorContext("while scanning a quoted scalar", start_mark,
 				"found unexpected document indicator", parser.mark)
 		}
@@ -2679,14 +2703,7 @@ func (parser *Parser) scanPlainScalar(token *Token) error {
 				return err
 			}
 		}
-		if parser.mark.Column == 1 &&
-			((parser.buffer[parser.buffer_pos+0] == '-' &&
-				parser.buffer[parser.buffer_pos+1] == '-' &&
-				parser.buffer[parser.buffer_pos+2] == '-') ||
-				(parser.buffer[parser.buffer_pos+0] == '.' &&
-					parser.buffer[parser.buffer_pos+1] == '.' &&
-					parser.buffer[parser.buffer_pos+2] == '.')) &&
-			isBlankOrZero(parser.buffer, parser.buffer_pos+3) {
+		if parser.atDocumentIndicator() {
 			break
 		}
 
