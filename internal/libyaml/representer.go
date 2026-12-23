@@ -34,6 +34,9 @@ type Representer struct {
 	flowSimpleCollections bool
 	quotePreference       QuoteStyle
 	formatDumpError       func(*DumpError) string
+
+	// cycles detects values that contain themselves.
+	cycles cycleDetector
 }
 
 // NewRepresenter creates a new YAML representer with the given options.
@@ -115,6 +118,17 @@ func (r *Representer) represent(tag string, in reflect.Value) *Node {
 		in = reflect.ValueOf(string(text))
 	case nil:
 		return r.nilv()
+	}
+	if key, ok := needsCycleDetection(in); ok {
+		defer r.cycles.leave(key)
+		if !r.cycles.enter(key) {
+			failDumpf(
+				RepresenterStage,
+				r.formatDumpError,
+				"encountered a cycle via %s",
+				in.Type().String(),
+			)
+		}
 	}
 	switch in.Kind() {
 	case reflect.Interface:

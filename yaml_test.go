@@ -2724,6 +2724,31 @@ var marshalErrorTests = []struct {
 	}{1, map[string]int{"a": 2}},
 	error: `yaml: cannot have key "a" in inlined map: conflicts with struct field`,
 	stage: yaml.RepresenterStage,
+}, {
+	value: func() any {
+		m := map[string]any{}
+		m["self"] = m
+		return m
+	}(),
+	error: `yaml: encountered a cycle via map\[string\]interface \{\}`,
+	stage: yaml.RepresenterStage,
+}, {
+	value: func() any {
+		s := make([]any, 1)
+		s[0] = s
+		return s
+	}(),
+	error: `yaml: encountered a cycle via \[\]interface \{\}`,
+	stage: yaml.RepresenterStage,
+}, {
+	value: func() any {
+		type node struct{ Next *node }
+		n := &node{}
+		n.Next = n
+		return n
+	}(),
+	error: `yaml: encountered a cycle via \*yaml_test\.node`,
+	stage: yaml.RepresenterStage,
 }}
 
 func TestMarshalErrors(t *testing.T) {
@@ -2736,6 +2761,40 @@ func TestMarshalErrors(t *testing.T) {
 			assert.Equal(t, item.stage, dumpErr.Stage)
 		})
 	}
+}
+
+func TestMarshalSharedValuesAreNotCycles(t *testing.T) {
+	// The same map, slice or pointer reached twice by different paths is
+	// not a cycle and must still marshal.
+	type inner struct{ V int }
+	type outer struct {
+		In  inner
+		Ptr *inner
+	}
+	shared := map[string]int{"a": 1}
+	list := []int{1}
+	o := &outer{}
+	o.Ptr = &o.In
+	data, err := yaml.Marshal(map[string]any{
+		"m1": shared, "m2": shared,
+		"s1": list, "s2": list,
+		"o": o,
+	})
+	assert.NoError(t, err)
+	assert.Equal(t, `m1:
+    a: 1
+m2:
+    a: 1
+o:
+    in:
+        v: 0
+    ptr:
+        v: 0
+s1:
+    - 1
+s2:
+    - 1
+`, string(data))
 }
 
 func TestMarshalTypeCache(t *testing.T) {
