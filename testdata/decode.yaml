@@ -1032,6 +1032,28 @@
       float32_max: 3.4028235e+38
 
 - decode:
+    name: MaxFloat32 in its shortest form
+    yaml: 'v: 3.4028235e+38'
+    type: map[string]float32
+    want:
+      v: 3.4028235e+38
+
+- decode:
+    name: largest float64 that rounds to MaxFloat32
+    yaml: 'v: 3.4028235677973362e+38'
+    type: map[string]float32
+    want:
+      v: 3.4028235e+38
+
+- decode:
+    name: infinities as float32
+    yaml: '{pos: .inf, neg: -.inf}'
+    type: map[string]float32
+    want:
+      pos: '+Inf'
+      neg: '-Inf'
+
+- decode:
     name: MaxUint64 as float32
     yaml: 'float32_maxuint64: 18446744073709551615'
     type: map[string]float32
