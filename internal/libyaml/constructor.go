@@ -220,9 +220,11 @@ func (c *Constructor) constructStr(n *Node, resolved any, out reflect.Value) boo
 
 // MaxInt64 and MaxUint64 round up when converted to float64.
 // Use exact, exclusive upper bounds before converting a float to an integer.
+// float32Limit is the smallest float64 that rounds to infinity as a float32.
 const (
-	int64Limit  = 1 << 63
-	uint64Limit = 1 << 64
+	int64Limit   = 1 << 63
+	uint64Limit  = 1 << 64
+	float32Limit = 1<<128 - 1<<103
 )
 
 // constructInt constructs a !!int tagged value into various Go types.
@@ -374,6 +376,11 @@ func (c *Constructor) constructFloat(n *Node, resolved any, out reflect.Value) b
 			out.SetFloat(float64(resolved))
 			return true
 		case float64:
+			// Only .inf may become a float32 infinity
+			if out.Kind() == reflect.Float32 && !math.IsInf(resolved, 0) &&
+				math.Abs(resolved) >= float32Limit {
+				break
+			}
 			out.SetFloat(resolved)
 			return true
 		}

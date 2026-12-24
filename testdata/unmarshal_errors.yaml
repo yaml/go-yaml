@@ -245,6 +245,26 @@
     yaml: 'a: !!float 5'
     want: 'yaml: construct errors: line 1: cannot construct !!float `5` into time.Duration'
 
+# Float32 errors: a finite number must not turn into infinity
+
+- unmarshal-error:
+    name: Smallest float64 that overflows a float32
+    type: map[string]float32
+    yaml: 'a: 3.4028235677973366e+38'
+    want: 'yaml: construct errors: line 1: cannot construct !!float `3.40282...` into float32'
+
+- unmarshal-error:
+    name: Float 1e39 into a float32
+    type: map[string]float32
+    yaml: 'a: 1e39'
+    want: 'yaml: construct errors: line 1: cannot construct !!float `1e39` into float32'
+
+- unmarshal-error:
+    name: Float -1e39 into a float32
+    type: map[string]float32
+    yaml: 'a: -1e39'
+    want: 'yaml: construct errors: line 1: cannot construct !!float `-1e39` into float32'
+
 - unmarshal-error:
     name: Omitted key with a block mapping value on the same line
     yaml: ': b: c'
