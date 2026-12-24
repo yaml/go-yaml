@@ -203,6 +203,11 @@ type Node struct {
 
 	// Stream holds stream metadata (non-nil only when Kind == StreamNode).
 	Stream *Stream
+
+	// cyclicTarget records the anchored ancestor an AliasNode pointed to when
+	// composed, so nested Node.Decode calls still detect the cycle while
+	// ignoring the mark if Alias is later reassigned.
+	cyclicTarget *Node
 }
 
 // IsZero returns whether the node has all of its fields unset.
