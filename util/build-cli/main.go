@@ -441,10 +441,18 @@ func buildEnvironment(workspace string) []string {
 }
 
 func stageNative(root, stage, goTool string) error {
+	source := filepath.Join(root, "cmd", "go-yaml")
+	if _, err := os.Stat(filepath.Join(source, "go.mod")); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return errors.New(
+				"CLI source module is missing; run `make cli-source` once in this checkout, then retry",
+			)
+		}
+		return fmt.Errorf("check CLI source module: %w", err)
+	}
 	if err := os.RemoveAll(stage); err != nil {
 		return err
 	}
-	source := filepath.Join(root, "cmd", "go-yaml")
 	err := filepath.WalkDir(
 		source,
 		func(path string, entry fs.DirEntry, err error) error {
