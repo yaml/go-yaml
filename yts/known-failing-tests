@@ -34,8 +34,6 @@ TestYAMLSuite/SBG9/LoadTest
 TestYAMLSuite/UGM3/JSONComparisonTest
 TestYAMLSuite/UGM3/MarshalTest
 TestYAMLSuite/V9D5/LoadTest
-TestYAMLSuite/W4TN/EventComparisonTest
-TestYAMLSuite/W4TN/LoadTest
 TestYAMLSuite/W5VH/EventComparisonTest
 TestYAMLSuite/W5VH/LoadTest
 TestYAMLSuite/X38W/LoadTest
