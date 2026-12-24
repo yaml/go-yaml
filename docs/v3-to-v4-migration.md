@@ -321,6 +321,13 @@ past its parent block, such as a quoted `description` that wraps back to
 the key's column in the Docker Engine API specs v1.25 to v1.38, is invalid
 YAML and now fails to load instead of being accepted.
 
+### Numbers too large for float32
+
+A finite number too large for a `float32` target, such as `1e39`, now fails to
+load instead of becoming infinity.
+Use `float64` for such values.
+`.inf` and `-.inf` still load into `float32`.
+
 ## Migration Strategies
 
 ### Strategy 1: Minimal Change (Fastest)
