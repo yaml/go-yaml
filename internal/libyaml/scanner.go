@@ -823,8 +823,8 @@ func (parser *Parser) Scan(token *Token) error {
 	}
 
 	// Fetch the next token from the queue.
-	*token = parser.tokens[parser.tokens_head]
-	parser.tokens_head++
+	*token = *parser.firstToken()
+	parser.advanceToken()
 	parser.tokens_parsed++
 	parser.token_available = false
 
@@ -843,7 +843,7 @@ const max_number_length = 2
 // fetchMoreTokens ensures the token queue has at least one token for lookahead.
 func (parser *Parser) fetchMoreTokens() error {
 	if parser.token_input {
-		if parser.tokens_head >= len(parser.tokens) {
+		if parser.queuedTokens() == 0 {
 			return io.EOF
 		}
 		parser.token_available = true
@@ -856,7 +856,7 @@ func (parser *Parser) fetchMoreTokens() error {
 		// so that foot comments may be parsed in time of associating them
 		// with the tokens that are parsed before them, and also for line
 		// comments to be transformed into head comments in some edge cases.
-		if parser.tokens_head < len(parser.tokens)-2 {
+		if parser.queuedTokens() > 2 {
 			// If a potential simple key is at the head position, we need to fetch
 			// the next token to disambiguate it.
 
@@ -3524,7 +3524,7 @@ func (parser *Parser) saveSimpleKey() error {
 		parser.simple_key = SimpleKey{
 			required:     required,
 			flow_level:   parser.flow_level,
-			token_number: parser.tokens_parsed + (len(parser.tokens) - parser.tokens_head),
+			token_number: parser.tokens_parsed + parser.queuedTokens(),
 			mark:         parser.mark,
 		}
 	}
@@ -3694,24 +3694,64 @@ func (parser *Parser) unrollIndent(column int, scan_mark Mark) error {
 	return nil
 }
 
-// insertToken inserts a token into the queue at the specified position.
-func (parser *Parser) insertToken(pos int, token *Token) {
-	// fmt.Println("yaml_insert_token", "pos:", pos, "typ:", token.typ, "head:", parser.tokens_head, "len:", len(parser.tokens))
+// Flow collections can be implicit keys, so the queue can grow to hold
+// a whole document. Store full blocks separately to avoid reallocating
+// and copying all pending tokens as we scan.
+const tokenBlockSize = 256
 
-	// Check if we can move the queue at the beginning of the buffer.
-	if parser.tokens_head > 0 && len(parser.tokens) == cap(parser.tokens) {
-		if parser.tokens_head != len(parser.tokens) {
-			copy(parser.tokens, parser.tokens[parser.tokens_head:])
-		}
-		parser.tokens = parser.tokens[:len(parser.tokens)-parser.tokens_head]
+func (parser *Parser) queuedTokens() int {
+	return len(parser.token_blocks)*tokenBlockSize + len(parser.tokens) -
+		parser.tokens_head
+}
+
+func (parser *Parser) firstToken() *Token {
+	if len(parser.token_blocks) != 0 {
+		return &parser.token_blocks[0][parser.tokens_head]
+	}
+	return &parser.tokens[parser.tokens_head]
+}
+
+func (parser *Parser) advanceToken() {
+	parser.tokens_head++
+	if parser.tokens_head == tokenBlockSize && len(parser.token_blocks) > 0 {
+		parser.token_blocks[0] = nil
+		parser.token_blocks = parser.token_blocks[1:]
 		parser.tokens_head = 0
 	}
-	parser.tokens = append(parser.tokens, *token)
+}
+
+// insertToken inserts a token relative to the head, or appends for pos < 0.
+func (parser *Parser) insertToken(pos int, token *Token) {
+	// The comment scanner needs the two most recent tokens in the tail.
+	const tailSize = tokenBlockSize + 2
+	tail := parser.tokens
+	if parser.tokens_head > 0 && len(parser.token_blocks) == 0 &&
+		(len(tail) == cap(tail) || len(tail) == tailSize) {
+		tail = tail[:copy(tail, tail[parser.tokens_head:])]
+		parser.tokens_head = 0
+	}
+	if len(tail) == tailSize {
+		parser.token_blocks = append(parser.token_blocks, tail[:tokenBlockSize])
+		tail = append(make([]Token, 0, tailSize), tail[tokenBlockSize:]...)
+	}
+	parser.tokens = append(tail, *token)
 	if pos < 0 {
 		return
 	}
-	copy(parser.tokens[parser.tokens_head+pos+1:], parser.tokens[parser.tokens_head+pos:])
-	parser.tokens[parser.tokens_head+pos] = *token
+
+	// Positions in the tail are the common case. A colon following
+	// a large flow key can also insert before one or more full blocks.
+	pos += parser.tokens_head - len(parser.token_blocks)*tokenBlockSize
+	dest := parser.tokens
+	for i := len(parser.token_blocks) - 1; pos < 0; i-- {
+		prev := parser.token_blocks[i]
+		copy(dest[1:], dest)
+		dest[0] = prev[tokenBlockSize-1]
+		dest = prev
+		pos += tokenBlockSize
+	}
+	copy(dest[pos+1:], dest[pos:])
+	dest[pos] = *token
 }
 
 // Initialize the scanner and produce the STREAM-START token.
