@@ -482,7 +482,7 @@ func (c *Constructor) document(n *Node, out reflect.Value) (good bool) {
 // tracking alias depth to detect circular references.
 func (c *Constructor) alias(n *Node, out reflect.Value) (good bool) {
 	identity := c.originalMergeNode(n)
-	if c.aliases[identity] {
+	if c.aliases[identity] || n.cyclicAlias {
 		// TODO this could actually be allowed in some circumstances.
 		Fail(&LoadError{
 			Stage:     ComposerStage,
