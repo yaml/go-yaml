@@ -610,21 +610,40 @@ func (c *Constructor) sequence(n *Node, out reflect.Value) (good bool) {
 	}
 	et := out.Type().Elem()
 
-	j := 0
-	for i := 0; i < l; i++ {
+	i := 0
+	for _, child := range n.Content {
 		e := reflect.New(et).Elem()
-		if ok := c.Construct(n.Content[i], e); ok {
-			out.Index(j).Set(e)
-			j++
+		errorsBefore := len(c.TypeErrors)
+		if !c.Construct(child, e) {
+			// A hook can reject an unresolved null.
+			if len(c.TypeErrors) != errorsBefore || !isNullSequenceElement(child) {
+				continue
+			}
+			// An unresolved null may have allocated a pointer in prepare.
+			e = reflect.Zero(et)
 		}
+		out.Index(i).Set(e)
+		i++
 	}
 	if out.Kind() != reflect.Array {
-		out.Set(out.Slice(0, j))
+		out.Set(out.Slice(0, i))
 	}
 	if iface.IsValid() {
 		iface.Set(out)
 	}
 	return true
+}
+
+// isNullSequenceElement is called after Construct has checked alias cycles.
+func isNullSequenceElement(n *Node) bool {
+	for n.Kind == AliasNode {
+		n = n.Alias
+	}
+	if n.Kind != ScalarNode {
+		return n.IsZero()
+	}
+	return shortTag(n.Tag) == nullTag ||
+		n.Tag == "" && !n.indicatedString() && resolveMap[n.Value].tag == nullTag
 }
 
 // mapping constructs a MappingNode into a Go map, struct, or interface.
