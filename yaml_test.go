@@ -925,6 +925,11 @@ func TestUnmarshalNaN(t *testing.T) {
 	err := yaml.Unmarshal([]byte("notanum: .NaN"), &value)
 	assert.NoError(t, err)
 	assert.True(t, math.IsNaN(value["notanum"].(float64)))
+
+	var value32 map[string]float32
+	err = yaml.Unmarshal([]byte("notanum: .NaN"), &value32)
+	assert.NoError(t, err)
+	assert.True(t, math.IsNaN(float64(value32["notanum"])))
 }
 
 func TestUnmarshalErrorsFromYAML(t *testing.T) {
