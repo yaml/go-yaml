@@ -303,6 +303,40 @@
     want: "'\n\n'\n"
 
 - roundtrip:
+    name: One space after alias keys in block and flow mappings
+    yaml: |
+      anchor: &x value
+      *x : block
+      flow: {*x : flow}
+    want: |
+      anchor: &x value
+      *x : block
+      flow: {*x : flow}
+
+- roundtrip:
+    name: Version directives are local to each document
+    yaml: |
+      %YAML 1.2
+      ---
+      a: 1
+      ---
+      b: 2
+      ...
+      %YAML 1.2
+      ---
+      c: 3
+    want: |
+      %YAML 1.2
+      ---
+      a: 1
+      ---
+      b: 2
+      ...
+      %YAML 1.2
+      ---
+      c: 3
+
+- roundtrip:
     name: Single quoted scalar closing quote in a block sequence
     yaml: "- 'a\n\n  b\n\n  '\n"
     want: "- 'a\n\n  b\n\n  '\n"
