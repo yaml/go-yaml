@@ -231,6 +231,18 @@ func (c *Constructor) checkMergeKey(value any, n *Node) {
 	_ = map[any]bool{}[value]
 }
 
+func (c *Constructor) duplicateKey(n *Node, firstLine int) {
+	value := n.Value
+	if n.Kind == AliasNode && n.Alias != nil && n.Alias.Kind == ScalarNode {
+		value = n.Alias.Value
+	}
+	c.TypeErrors = append(c.TypeErrors, c.formatConstructorError(
+		fmt.Errorf("mapping key %#v already defined at line %d",
+			value, firstLine),
+		Mark{Line: n.Line, Column: n.Column},
+	))
+}
+
 // checkMappingKeys reports keys that repeat an earlier key of the same
 // mapping. It runs in linear time: keys are looked up in a hash set instead of
 // being compared with every earlier key, and a key that repeats gets one error
@@ -268,10 +280,7 @@ func (c *Constructor) checkMappingKeys(n *Node) bool {
 			}
 		}
 		if first != nil {
-			c.TypeErrors = append(c.TypeErrors, c.formatConstructorError(
-				fmt.Errorf("mapping key %#v already defined at line %d", nk.Value, first.Line),
-				Mark{Line: nk.Line, Column: nk.Column},
-			))
+			c.duplicateKey(nk, first.Line)
 		}
 		if isMergeKey {
 			if e.merge == nil {

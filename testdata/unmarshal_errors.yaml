@@ -70,6 +70,39 @@
     want: 'yaml: line 1: !!binary value contains invalid base64 data'
 
 - unmarshal-error:
+    name: Duplicate boolean keys with different capitalization
+    yaml: |
+      true: first
+      True: second
+    want: >-
+      yaml: construct errors: line 2: mapping key "True" already defined at line 1
+
+- unmarshal-error:
+    name: Duplicate decimal and hexadecimal keys
+    yaml: |
+      1: first
+      0x1: second
+    want: >-
+      yaml: construct errors: line 2: mapping key "0x1" already defined at line 1
+
+- unmarshal-error:
+    name: Duplicate null keys with different spellings
+    yaml: |
+      null: first
+      ~: second
+    want: >-
+      yaml: construct errors: line 2: mapping key "~" already defined at line 1
+
+- unmarshal-error:
+    name: String key repeated via an alias
+    yaml: |
+      name: &key field
+      field: first
+      *key : second
+    want: >-
+      yaml: construct errors: line 3: mapping key "field" already defined at line 2
+
+- unmarshal-error:
     name: Slice as map key
     yaml: '{[.]}'
     want: "yaml: line 1: cannot use '[]interface {}{\".\"}' as a map key; try decoding into yaml.Node"

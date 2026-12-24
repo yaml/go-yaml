@@ -686,6 +686,7 @@ func (c *Constructor) mapping(n *Node, out reflect.Value) (good bool) {
 		out.Set(reflect.MakeMap(outt))
 		mapIsNew = true
 	}
+	seen := c.decodedKeyLines(n, kt)
 	for i := 0; i < l; i += 2 {
 		k := reflect.New(kt).Elem()
 		if c.Construct(n.Content[i], k) {
@@ -695,6 +696,9 @@ func (c *Constructor) mapping(n *Node, out reflect.Value) (good bool) {
 			}
 			if kkind == reflect.Map || kkind == reflect.Slice {
 				c.failUnhashableKey(k.Interface(), n.Content[i])
+			}
+			if !c.checkDecodedKey(seen, k, n.Content[i]) {
+				continue
 			}
 			e := reflect.New(et).Elem()
 			if c.Construct(n.Content[i+1], e) || n.Content[i+1].ShortTag() == nullTag && (mapIsNew || !out.MapIndex(k).IsValid()) {
@@ -722,9 +726,11 @@ func (c *Constructor) mappingStruct(n, original *Node, out reflect.Value) (good 
 
 	var inlineMap reflect.Value
 	var elemType reflect.Type
+	var seen map[any]int
 	if sinfo.InlineMap != -1 {
 		inlineMap = out.Field(sinfo.InlineMap)
 		elemType = inlineMap.Type().Elem()
+		seen = c.decodedKeyLines(n, inlineMap.Type().Key())
 	}
 
 	for _, index := range sinfo.InlineConstructors {
@@ -763,6 +769,9 @@ func (c *Constructor) mappingStruct(n, original *Node, out reflect.Value) (good 
 			}
 			c.Construct(n.Content[i+1], field)
 		} else if sinfo.InlineMap != -1 {
+			if !c.checkDecodedKey(seen, name, ni) {
+				continue
+			}
 			if inlineMap.IsNil() {
 				inlineMap.Set(reflect.MakeMap(inlineMap.Type()))
 			}
@@ -777,6 +786,38 @@ func (c *Constructor) mappingStruct(n, original *Node, out reflect.Value) (good 
 		}
 	}
 
+	return true
+}
+
+// Differently spelled keys can become equal after decoding. Track only
+// this mapping, since the destination may already contain entries.
+func (c *Constructor) decodedKeyLines(n *Node, kt reflect.Type) map[any]int {
+	if !c.UniqueKeys || len(n.Content) <= 2 {
+		return nil
+	}
+	// String scalars keep the spelling already checked by checkMappingKeys.
+	// Named string types may implement custom unmarshaling.
+	if kt != reflect.TypeOf("") && kt != ifaceType {
+		return make(map[any]int, len(n.Content)/2)
+	}
+	for i := 0; i < len(n.Content); i += 2 {
+		if !n.Content[i].indicatedString() {
+			return make(map[any]int, len(n.Content)/2)
+		}
+	}
+	return nil
+}
+
+func (c *Constructor) checkDecodedKey(seen map[any]int, k reflect.Value, n *Node) bool {
+	if seen == nil {
+		return true
+	}
+	key := k.Interface()
+	if line, ok := seen[key]; ok {
+		c.duplicateKey(n, line)
+		return false
+	}
+	seen[key] = n.Line
 	return true
 }
 
