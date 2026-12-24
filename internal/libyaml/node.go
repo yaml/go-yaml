@@ -203,6 +203,11 @@ type Node struct {
 
 	// Stream holds stream metadata (non-nil only when Kind == StreamNode).
 	Stream *Stream
+
+	// cyclicAlias marks an AliasNode that points to an ancestor still open
+	// during composition, so nested Node.Decode calls detect the cycle even
+	// with a fresh Constructor.
+	cyclicAlias bool
 }
 
 // IsZero returns whether the node has all of its fields unset.

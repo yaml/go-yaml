@@ -21,6 +21,7 @@ type Composer struct {
 	event        Event
 	doc          *Node
 	aliasData    AliasDataContext
+	openAnchors  map[*Node]bool
 	doneInit     bool
 	Textless     bool
 	streamNodes  bool     // enable stream node emission
@@ -245,6 +246,9 @@ func (c *Composer) alias() *Node {
 			Column: n.Column,
 		}))
 	}
+	if found && c.openAnchors[n.Alias] {
+		n.cyclicAlias = true
+	}
 	c.expect(ALIAS_EVENT)
 	return n
 }
@@ -280,6 +284,13 @@ func (c *Composer) sequence() *Node {
 		n.Style |= FlowStyle
 	}
 	c.anchor(n, c.event.Anchor)
+	if n.Anchor != "" {
+		if c.openAnchors == nil {
+			c.openAnchors = make(map[*Node]bool)
+		}
+		c.openAnchors[n] = true
+		defer delete(c.openAnchors, n)
+	}
 	c.expect(SEQUENCE_START_EVENT)
 	for c.peek() != SEQUENCE_END_EVENT {
 		c.parseChild(n)
@@ -300,6 +311,13 @@ func (c *Composer) mapping() *Node {
 		n.Style |= FlowStyle
 	}
 	c.anchor(n, c.event.Anchor)
+	if n.Anchor != "" {
+		if c.openAnchors == nil {
+			c.openAnchors = make(map[*Node]bool)
+		}
+		c.openAnchors[n] = true
+		defer delete(c.openAnchors, n)
+	}
 	c.expect(MAPPING_START_EVENT)
 	for c.peek() != MAPPING_END_EVENT {
 		k := c.parseChild(n)
