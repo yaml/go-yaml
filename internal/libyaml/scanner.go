@@ -13,6 +13,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"log"
 )
 
 // Introduction
@@ -2245,6 +2246,11 @@ func (parser *Parser) scanDirective(token *Token) error {
 
 		// Reserved directive.
 	} else {
+		if !parser.directive_warned {
+			parser.directive_warned = true
+			log.Printf("yaml: warning: line %d: found unknown directive name %%%s",
+				start_mark.Line, name)
+		}
 		end_mark, err := parser.skipDirectiveParameters()
 		if err != nil {
 			return err

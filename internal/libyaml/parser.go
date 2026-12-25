@@ -254,6 +254,8 @@ type Parser struct {
 	stream_start_produced bool // Have we started to scan the input stream?
 	stream_end_produced   bool // Have we reached the end of the input stream?
 
+	directive_warned bool // Have we warned about a reserved directive?
+
 	flow_level int // The number of unclosed '[' and '{' indicators.
 
 	tokens          []Token // The tokens queue.
@@ -755,7 +757,7 @@ func (parser *Parser) processDirectives(version_directive_ref **VersionDirective
 			}
 			tag_directives = append(tag_directives, value)
 		case RESERVED_DIRECTIVE_TOKEN:
-			// Reserved directives are ignored (spec 6.8).
+			// The scanner warns about these; ignore them (spec 6.8).
 		default:
 			panic("invalid directive token: " + token.Type.String())
 		}
