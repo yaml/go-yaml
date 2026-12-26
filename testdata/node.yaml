@@ -1268,6 +1268,60 @@
         line: '# comment'
         content: [{kind: Scalar, text: a}, {kind: Scalar, text: b}]
 
+# A key's line comment goes after the ':' when the value is a collection.
+# A ',' after the comment would end the entry before the value.
+- node-test:
+    name: line comment on a flow mapping key with a sequence value
+    decode: false
+    yaml: "{k: # comment\n  [a, b], j: 1}\n"
+    node:
+      kind: Document
+      content:
+      - kind: Mapping
+        style: Flow
+        content:
+        - {kind: Scalar, text: k, line: '# comment'}
+        - kind: Sequence
+          style: Flow
+          content: [{kind: Scalar, text: a}, {kind: Scalar, text: b}]
+        - {kind: Scalar, text: j}
+        - {kind: Scalar, tag: '!!int', text: '1'}
+
+- node-test:
+    name: line comment on a nested flow mapping key with a mapping value
+    decode: false
+    yaml: "a:\n  b: {k: # comment\n    {x: y}}\n"
+    node:
+      kind: Document
+      content:
+      - kind: Mapping
+        content:
+        - {kind: Scalar, text: a}
+        - kind: Mapping
+          content:
+          - {kind: Scalar, text: b}
+          - kind: Mapping
+            style: Flow
+            content:
+            - {kind: Scalar, text: k, line: '# comment'}
+            - kind: Mapping
+              style: Flow
+              content: [{kind: Scalar, text: x}, {kind: Scalar, text: y}]
+
+- node-test:
+    name: line comment on a flow mapping key with an empty sequence value
+    decode: false
+    yaml: "{k: # comment\n  []}\n"
+    node:
+      kind: Document
+      content:
+      - kind: Mapping
+        style: Flow
+        content:
+        - {kind: Scalar, text: k, line: '# comment'}
+        - kind: Sequence
+          style: Flow
+
 # Multiple mappings in document
 - node-test:
     name: two top-level mappings
