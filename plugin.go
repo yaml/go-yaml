@@ -55,6 +55,30 @@ type LoaderLimitsPlugin interface {
 	CheckAlias(aliasCount, constructCount int) error
 }
 
+// NodeEndPlugin receives the end position of each node as it is composed.
+//
+// [Node] holds where a node starts, in Line and Column.
+// A tool that needs the whole extent of a node, such as a linter or a
+// language server, registers a NodeEndPlugin to learn where it ends.
+//
+// Example usage:
+//
+//	import "go.yaml.in/yaml/v4/plugin/nodeend"
+//	ends := nodeend.New()
+//	var doc yaml.Node
+//	err := yaml.Load(data, &doc, yaml.WithPlugin(ends))
+//	line, column, ok := ends.End(doc.Content[0])
+type NodeEndPlugin interface {
+	// NodeEnd is called once for each scalar, alias, sequence and mapping
+	// node composed from YAML text, when its end is known: for a node
+	// before the collection that holds it.
+	// line and column are the position just past the last character of the
+	// node, counted as Node.Line and Node.Column are.
+	// node is still being composed, so its tag and comments can change
+	// after the call.
+	NodeEnd(node *Node, line, column int)
+}
+
 // AliasDataPlugin creates per-stream anchor and alias policies.
 type AliasDataPlugin = libyaml.AliasDataPlugin
 

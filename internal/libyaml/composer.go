@@ -28,6 +28,7 @@ type Composer struct {
 	atStreamEnd  bool     // at stream end
 	encoding     Encoding // stream encoding from STREAM_START
 	opts         *Options // options for loading
+	lastEnd      Mark     // end of the text composed last
 }
 
 // NewComposer creates a new composer from a byte slice.
@@ -177,6 +178,26 @@ func (c *Composer) node(kind Kind, tag, value string) *Node {
 	return n
 }
 
+// nodeEnd reports where n ends to the node-end plugin.
+func (c *Composer) nodeEnd(n *Node, end Mark) {
+	if c.Textless || c.opts == nil || c.opts.NodeEnd == nil {
+		return
+	}
+	c.opts.NodeEnd(n, end.Line, end.Column)
+}
+
+// collectionEnd returns where the collection n ends, with its END event
+// current. A flow collection ends past its closing delimiter, and an empty
+// collection where its event does. A block collection with content ends
+// where the text of its last child does: its END event sits at the start of
+// the following line.
+func (c *Composer) collectionEnd(n *Node) Mark {
+	if n.Style&FlowStyle != 0 || len(n.Content) == 0 {
+		c.lastEnd = c.event.EndMark
+	}
+	return c.lastEnd
+}
+
 // document composes a document node by parsing its content between
 // DOCUMENT_START and DOCUMENT_END events.
 func (c *Composer) document() *Node {
@@ -245,6 +266,8 @@ func (c *Composer) alias() *Node {
 			Column: n.Column,
 		}))
 	}
+	c.lastEnd = c.event.EndMark
+	c.nodeEnd(n, c.lastEnd)
 	c.expect(ALIAS_EVENT)
 	return n
 }
@@ -268,6 +291,19 @@ func (c *Composer) scalar() *Node {
 	n := c.node(ScalarNode, nodeTag, nodeValue)
 	n.Style |= nodeStyle
 	c.anchor(n, c.event.Anchor)
+	// The end mark of a block scalar is the start of the following line, so
+	// its event carries the end of its content separately.
+	end := c.event.EndMark
+	if c.event.contentEndMark != (Mark{}) {
+		end = c.event.contentEndMark
+	}
+	// A value that is left out has no text, and the parser places it at the
+	// next token, which can be on a following line. It ends where it starts,
+	// and the collection that holds it does not end there.
+	if end != c.event.StartMark {
+		c.lastEnd = end
+	}
+	c.nodeEnd(n, end)
 	c.expect(SCALAR_EVENT)
 	return n
 }
@@ -280,12 +316,14 @@ func (c *Composer) sequence() *Node {
 		n.Style |= FlowStyle
 	}
 	c.anchor(n, c.event.Anchor)
+	c.lastEnd = c.event.StartMark
 	c.expect(SEQUENCE_START_EVENT)
 	for c.peek() != SEQUENCE_END_EVENT {
 		c.parseChild(n)
 	}
 	n.LineComment = string(c.event.LineComment)
 	n.FootComment = string(c.event.FootComment)
+	c.nodeEnd(n, c.collectionEnd(n))
 	c.expect(SEQUENCE_END_EVENT)
 	return n
 }
@@ -300,6 +338,7 @@ func (c *Composer) mapping() *Node {
 		n.Style |= FlowStyle
 	}
 	c.anchor(n, c.event.Anchor)
+	c.lastEnd = c.event.StartMark
 	c.expect(MAPPING_START_EVENT)
 	for c.peek() != MAPPING_END_EVENT {
 		k := c.parseChild(n)
@@ -328,6 +367,7 @@ func (c *Composer) mapping() *Node {
 		n.Content[len(n.Content)-2].FootComment = n.FootComment
 		n.FootComment = ""
 	}
+	c.nodeEnd(n, c.collectionEnd(n))
 	c.expect(MAPPING_END_EVENT)
 	return n
 }
