@@ -237,6 +237,7 @@ These are the current plugin APIs:
 | `error-format` | Choose how structured errors are presented | Core v3 and v4 formatters |
 | `yaml-parser` | Replace the parser behind the node pipeline | Built-in Go parser; optional reference parser module |
 | `tab-indent` | Enable and configure tab-indented input | Core opt-in tab-indent plugin |
+| `node-end` | Receive where each node ends in the source | Core opt-in node-end plugin |
 
 For example, set a nesting-depth limit directly in Go:
 
