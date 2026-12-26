@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"net"
 	"os"
@@ -3793,6 +3794,29 @@ func BenchmarkLimit(b *testing.B) {
 			}
 		})
 	}
+}
+
+func TestReservedDirectiveWarning(t *testing.T) {
+	var logged bytes.Buffer
+	flags := log.Flags()
+	log.SetOutput(&logged)
+	log.SetFlags(0)
+	defer func() {
+		log.SetOutput(os.Stderr)
+		log.SetFlags(flags)
+	}()
+
+	for i := 0; i < 2; i++ {
+		var got string
+		data := "%YAML 1.1\n%FOO bar\n%BAZ\n--- foo\n...\n%FOO\n--- bar\n"
+		loader, err := yaml.NewLoader(strings.NewReader(data))
+		assert.NoError(t, err)
+		assert.NoError(t, loader.Load(&got))
+		assert.NoError(t, loader.Load(&got))
+		assert.Equal(t, "bar", got)
+	}
+	warning := "yaml: warning: line 2: found unknown directive name %FOO\n"
+	assert.Equal(t, warning+warning, logged.String())
 }
 
 func TestParserGetEvents(t *testing.T) {
