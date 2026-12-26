@@ -1935,6 +1935,36 @@ func TestUnmarshalNull(t *testing.T) {
 	}
 }
 
+// A null mapping key names nothing, so a map whose key type cannot hold it
+// loses the entry.
+// That is a type error, rather than a document coming back smaller than it
+// was written.
+// testdata/unmarshal_errors.yaml has the error for a key written as ~, as
+// null, as an explicit !!null, and left empty.
+func TestUnmarshalNullMappingKey(t *testing.T) {
+	var m map[string]int
+	err := yaml.Unmarshal([]byte("~: 1\na: 2\n"), &m)
+	const want = "yaml: construct errors: " +
+		"line 1: cannot construct !!null `~` into string"
+	assert.ErrorMatches(t, want, err)
+	assert.DeepEqual(t, map[string]int{"a": 2}, m)
+
+	// A key type that can hold the null keeps the entry.
+	var general map[any]any
+	err = yaml.Unmarshal([]byte("~: 1\na: 2\n"), &general)
+	assert.NoError(t, err)
+	assert.DeepEqual(t, map[any]any{nil: 1, "a": 2}, general)
+
+	// A struct names its fields by string, so it reports the null as a map
+	// with string keys does, in the mapping and in a mapping merged into it.
+	for _, data := range []string{"~: 1\na: 2\n", "<<: {~: 1}\na: 2\n"} {
+		var s struct{ A int }
+		err = yaml.Unmarshal([]byte(data), &s)
+		assert.ErrorMatches(t, want, err)
+		assert.Equal(t, 2, s.A)
+	}
+}
+
 func TestUnmarshalPreservesData(t *testing.T) {
 	var v struct {
 		A, B int
