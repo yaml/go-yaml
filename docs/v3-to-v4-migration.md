@@ -300,6 +300,14 @@ if errors.As(err, &typeErr) {
 `TypeError.Errors` remains `[]string`.
 For structured details, use `errors.As` with `*yaml.LoadErrors` instead.
 
+### Null mapping keys
+
+A mapping entry whose key is null, written as `~`, `null`, `!!null` or left
+empty, cannot be held by a `map[string]any` or a struct.
+V3 drops such an entry without an error.
+V4 reports a conversion error for it and still loads the other entries.
+A key type that can hold a null, such as `map[any]any`, keeps the entry.
+
 ### Custom unmarshalers across versions
 
 The `UnmarshalYAML(*yaml.Node) error` hook depends on the exact package's
