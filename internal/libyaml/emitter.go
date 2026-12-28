@@ -1016,6 +1016,7 @@ func (emitter *Emitter) emitAlias() error {
 		return err
 	}
 	if emitter.simple_key_context {
+		// make sure there's a space after the alias
 		if err := emitter.put(' '); err != nil {
 			return err
 		}
