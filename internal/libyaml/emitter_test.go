@@ -29,6 +29,26 @@ func TestEmitter(t *testing.T) {
 	})
 }
 
+func TestEmitKeepChompDocumentEnd(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		input string
+	}{
+		{"implicit after scalar", "a: |+\n  x\n\n"},
+		{"implicit after another key", "a: |+\n  x\n\nb: c\n"},
+		{"explicit after scalar", "a: |+\n  x\n\n...\n"},
+	} {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			events, ok := parseEventsDetailed(tc.input)
+			assert.True(t, ok)
+			output, err := emitEvents(events)
+			assert.NoError(t, err)
+			assert.Equal(t, tc.input, output)
+		})
+	}
+}
+
 func TestEmitFoldedScalarNoExtraNewline(t *testing.T) {
 	cases := []struct {
 		name  string
