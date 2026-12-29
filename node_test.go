@@ -180,6 +180,27 @@ func TestSetString(t *testing.T) {
 	}
 }
 
+func TestSetStringReplacesNonScalarContent(t *testing.T) {
+	child := &yaml.Node{Kind: yaml.ScalarNode, Value: "old"}
+	cases := map[string]yaml.Node{
+		"sequence": {Kind: yaml.SequenceNode, Content: []*yaml.Node{child}},
+		"alias":    {Kind: yaml.AliasNode, Alias: child},
+		"stream":   {Kind: yaml.StreamNode, Stream: &yaml.Stream{}},
+	}
+	for name, node := range cases {
+		t.Run(name, func(t *testing.T) {
+			node.HeadComment = "# keep"
+			node.SetString("new")
+			assert.Equal(t, yaml.ScalarNode, node.Kind)
+			assert.Equal(t, "new", node.Value)
+			if node.Content != nil || node.Alias != nil || node.Stream != nil {
+				t.Errorf("scalar retained non-scalar content: %+v", node)
+			}
+			assert.Equal(t, "# keep", node.HeadComment)
+		})
+	}
+}
+
 var nodeEncodeDecodeTests = []struct {
 	value any
 	yaml  string

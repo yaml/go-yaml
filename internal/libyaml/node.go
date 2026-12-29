@@ -277,6 +277,9 @@ func shouldUseLiteralStyle(s string) bool {
 // and defines its style in a pleasant way depending on its content.
 func (n *Node) SetString(s string) {
 	n.Kind = ScalarNode
+	n.Content = nil
+	n.Alias = nil
+	n.Stream = nil
 	if utf8.ValidString(s) {
 		n.Value = s
 		n.Tag = strTag
