@@ -19,6 +19,7 @@ func TestEmitter(t *testing.T) {
 	RunTestCases(t, "emitter.yaml", map[string]TestHandler{
 		"emit":          RunEmitTest,
 		"emit-config":   RunEmitTest,
+		"emit-error":    RunEmitTest,
 		"roundtrip":     RunRoundTripTest,
 		"emit-writer":   runEmitWriterTest,
 		"api-new":       runAPINewTest,
