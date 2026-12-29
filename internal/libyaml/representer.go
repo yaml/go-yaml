@@ -121,14 +121,7 @@ func (r *Representer) represent(tag string, in reflect.Value) *Node {
 	}
 	if key, ok := needsCycleDetection(in); ok {
 		defer r.cycles.leave(key)
-		if !r.cycles.enter(key) {
-			failDumpf(
-				RepresenterStage,
-				r.formatDumpError,
-				"encountered a cycle via %s",
-				in.Type().String(),
-			)
-		}
+		r.enterCycle(key)
 	}
 	switch in.Kind() {
 	case reflect.Interface:
@@ -189,6 +182,17 @@ func (r *Representer) mapv(tag string, in reflect.Value) *Node {
 	}
 }
 
+func (r *Representer) enterCycle(key cycleKey) {
+	if !r.cycles.enter(key) {
+		failDumpf(
+			RepresenterStage,
+			r.formatDumpError,
+			"encountered a cycle via %s",
+			key.typ.String(),
+		)
+	}
+}
+
 // structv converts a Go struct to a YAML mapping node, handling field tags,
 // omitempty, inline fields, and inline maps.
 func (r *Representer) structv(tag string, in reflect.Value) *Node {
@@ -228,6 +232,9 @@ func (r *Representer) structv(tag string, in reflect.Value) *Node {
 	if sinfo.InlineMap >= 0 {
 		m := in.Field(sinfo.InlineMap)
 		if m.Len() > 0 {
+			key := cycleKey{ptr: m.Pointer(), typ: m.Type()}
+			defer r.cycles.leave(key)
+			r.enterCycle(key)
 			r.flow = false
 			keys := keyList(m.MapKeys())
 			sort.Sort(keys)
