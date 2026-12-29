@@ -724,7 +724,7 @@ func (c *Constructor) mapping(n *Node, out reflect.Value) (good bool) {
 func (c *Constructor) mappingStruct(n, original *Node, out reflect.Value) (good bool) {
 	sinfo, err := getStructInfo(out.Type())
 	if err != nil {
-		panic(err)
+		Fail(c.formatConstructorError(err, Mark{Line: n.Line, Column: n.Column}))
 	}
 
 	var inlineMap reflect.Value

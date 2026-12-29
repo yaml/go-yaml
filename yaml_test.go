@@ -3826,3 +3826,18 @@ func runParserEventsTest(t *testing.T, tc map[string]any) {
 
 	assert.Equal(t, want, events)
 }
+
+func TestUnmarshalStructInfoErrors(t *testing.T) {
+	// Struct metadata errors (duplicated keys, recursive inline types)
+	// must be returned as errors on the decode path too, not panic.
+	var dup struct {
+		B       int
+		inlineB `yaml:",inline"`
+	}
+	err := yaml.Unmarshal([]byte("b: 1\n"), &dup)
+	assert.ErrorMatches(t, `.*duplicated key 'b' in struct .*`, err)
+
+	var recursive recursiveInlineStruct
+	err = yaml.Unmarshal([]byte("next: {}\n"), &recursive)
+	assert.ErrorMatches(t, `.*cannot inline recursive type .*`, err)
+}
