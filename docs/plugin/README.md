@@ -14,6 +14,7 @@ Named factories for configuration use `yaml.RegisterPlugin` instead.
 | [Loader-Limits](loader-limits.md) | `go.yaml.in/yaml/v4/plugin/loaderlimits` | You need to relax, tighten, or replace YAML depth and alias safety limits. |
 | [Error-format v3](error-format-v3.md) | `go.yaml.in/yaml/v4/plugin/errorformat/v3` | You need v3-compatible error strings like `yaml: line 2: message`. |
 | [Error-format v4](error-format-v4.md) | `go.yaml.in/yaml/v4/plugin/errorformat/v4` | You need the v4 error format, different position text, or a starting point for custom formatters. |
+| [Custom-Type](custom-type.md) | `go.yaml.in/yaml/v4/plugin/customtype` | You need to load interfaces, or types you cannot add methods to. |
 | [Tab-indent](../plugin.md#tab-indent-plugin) | `go.yaml.in/yaml/v4/plugin/tabindent` | You need tab-aware input or output indentation. |
 | [Reference YAML-parser](../plugin.md#reference-yaml-parser-implementation) | `go.yaml.in/yaml/v4/plugin/yamlparser/reference` | You need the optional reference parser in place of the built-in parser. |
 
@@ -33,6 +34,7 @@ loader, err := yaml.NewLoader(r,
 
 When multiple plugins implement the error-formatting or loader-limits
 interface, the last registered one wins.
+Custom-type plugins are combined; the last function for each type wins.
 
 ## YAML Configuration
 

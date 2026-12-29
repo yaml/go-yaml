@@ -88,7 +88,12 @@ func Dump(in any, opts ...Option) (out []byte, err error) {
 
 		// Dump each element as a separate document
 		for i := 0; i < inVal.Len(); i++ {
-			if err := d.Dump(inVal.Index(i).Interface()); err != nil {
+			elem := inVal.Index(i)
+			if elem.Kind() != reflect.Interface {
+				// Copy values, so that dumping cannot modify them.
+				elem = reflect.ValueOf(elem.Interface())
+			}
+			if err := d.dump(elem); err != nil {
 				return nil, err
 			}
 		}
@@ -115,10 +120,15 @@ func Dump(in any, opts ...Option) (out []byte, err error) {
 //
 // [yaml.Marshal]: https://pkg.go.dev/go.yaml.in/yaml/v4#Marshal
 func (d *Dumper) Dump(v any) (err error) {
+	return d.dump(reflect.ValueOf(v))
+}
+
+// dump is [Dumper.Dump] for a value which may have an interface type.
+func (d *Dumper) dump(v reflect.Value) (err error) {
 	defer handleErr(&err)
 
 	// Stage 1: Represent - Go values → Tagged Node tree
-	node := d.representer.Represent("", reflect.ValueOf(v))
+	node := d.representer.Represent("", v)
 
 	// Stage 2: Desolve - Remove inferable tags
 	d.desolver.Desolve(node)

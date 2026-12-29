@@ -107,6 +107,27 @@ type MergeKeyInput = libyaml.MergeKeyInput
 // MergeKeyPlugin chooses the effective mapping before value construction.
 type MergeKeyPlugin = libyaml.MergeKeyPlugin
 
+// CustomTypePlugin supplies functions which load and dump Go types.
+// Several can be combined; the last function for a type wins.
+//
+// Example usage:
+//
+//	import "go.yaml.in/yaml/v4/plugin/customtype"
+//	err := yaml.Load(input, &out, yaml.WithPlugin(customtype.New(
+//	    customtype.WithUnmarshaler(shapeType, unmarshalShape))))
+type CustomTypePlugin = libyaml.CustomTypePlugin
+
+// CustomType holds the functions which load and dump a Go type.
+type CustomType = libyaml.CustomType
+
+// CustomMarshaler returns the value to marshal in place of the given value.
+type CustomMarshaler = libyaml.CustomMarshaler
+
+// CustomUnmarshaler constructs a value from a node.
+// It receives a pointer to the target value, and may return a
+// [SubstituteError] to continue with a different node or target.
+type CustomUnmarshaler = libyaml.CustomUnmarshaler
+
 // PluginEvent carries source-independent YAML syntax information.
 type PluginEvent = libyaml.PluginEvent
 

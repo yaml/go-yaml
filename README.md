@@ -236,6 +236,7 @@ These are the current plugin APIs:
 | `merge-key` | Control YAML merge keys and mapping conflicts | Core merge-key plugin |
 | `error-format` | Choose how structured errors are presented | Core v3 and v4 formatters |
 | `yaml-parser` | Replace the parser behind the node pipeline | Built-in Go parser; optional reference parser module |
+| `custom-type` | Load and dump interfaces and other Go types with your own functions | Core opt-in custom-type plugin |
 | `tab-indent` | Enable and configure tab-indented input | Core opt-in tab-indent plugin |
 
 For example, set a nesting-depth limit directly in Go:

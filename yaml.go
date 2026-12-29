@@ -327,6 +327,7 @@ type DepthContext = libyaml.DepthContext
 //   - ParserPlugin: Supplies a complete YAML event stream
 //   - TabIndentPlugin: Enables tab-aware loading and tab-indented dumping
 //   - ErrorFormatPlugin: Customizes load and dump error message formatting
+//   - CustomTypePlugin: Loads and dumps Go types with external functions
 //
 // Example:
 //
@@ -336,8 +337,19 @@ type DepthContext = libyaml.DepthContext
 //
 // Plugins use public types and can be implemented by external packages.
 func WithPlugin(plugins ...any) Option {
+	// Prepare custom types once, since options can be used many times.
+	customTypes := make([]*libyaml.CustomTypeSet, len(plugins))
+	for i, p := range plugins {
+		if custom, ok := p.(CustomTypePlugin); ok {
+			set, err := libyaml.NewCustomTypeSet(custom.CustomTypes())
+			if err != nil {
+				return func(*libyaml.Options) error { return err }
+			}
+			customTypes[i] = set
+		}
+	}
 	return func(o *libyaml.Options) error {
-		for _, p := range plugins {
+		for i, p := range plugins {
 			registered := false
 			if _, ok := p.(nativeParserPlugin); ok {
 				registered = true
@@ -381,6 +393,10 @@ func WithPlugin(plugins ...any) Option {
 					return err
 				}
 				o.IndentConfig = &config
+				registered = true
+			}
+			if customTypes[i] != nil {
+				o.AddCustomTypes(customTypes[i])
 				registered = true
 			}
 			if ep, ok := p.(ErrorFormatPlugin); ok {
@@ -722,6 +738,10 @@ type (
 	//
 	//nolint:staticcheck // we are using deprecated TypeError for compatibility
 	TypeError = libyaml.TypeError
+
+	// SubstituteError is returned by a [CustomUnmarshaler] to continue
+	// construction with a different node or target.
+	SubstituteError = libyaml.SubstituteError
 )
 
 // NewLoadError creates a LoadError with an underlying cause error.
