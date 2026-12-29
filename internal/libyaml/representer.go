@@ -23,6 +23,12 @@ import (
 // in a natural order (numeric, then lexicographic).
 type keyList []reflect.Value
 
+type visitKey struct {
+	ptr    uintptr
+	length int
+	typ    reflect.Type
+}
+
 // Representer converts Go values to YAML node trees with configurable
 // formatting options.
 type Representer struct {
@@ -34,6 +40,7 @@ type Representer struct {
 	flowSimpleCollections bool
 	quotePreference       QuoteStyle
 	formatDumpError       func(*DumpError) string
+	visited               map[visitKey]struct{}
 }
 
 // NewRepresenter creates a new YAML representer with the given options.
@@ -49,10 +56,37 @@ func NewRepresenter(opts *Options) *Representer {
 	}
 }
 
+func (r *Representer) enterVisit(v reflect.Value) func() {
+	if r.visited == nil {
+		return func() {}
+	}
+	length := 0
+	if v.Kind() == reflect.Slice {
+		length = v.Len()
+	}
+	key := visitKey{ptr: v.Pointer(), length: length, typ: v.Type()}
+	if _, ok := r.visited[key]; ok {
+		failDumpf(
+			RepresenterStage,
+			r.formatDumpError,
+			"encountered a cycle via %s",
+			v.Type().String(),
+		)
+	}
+	r.visited[key] = struct{}{}
+	return func() {
+		delete(r.visited, key)
+	}
+}
+
 // Represent converts a Go value to a YAML node tree.
 // This is the primary method for the Representer stage in the dump pipeline.
 func (r *Representer) Represent(tag string, in reflect.Value) *Node {
 	r.flow = false
+	r.visited = make(map[visitKey]struct{})
+	defer func() {
+		r.visited = nil
+	}()
 	var node *Node
 	if in.IsValid() {
 		node, _ = in.Interface().(*Node)
@@ -122,6 +156,7 @@ func (r *Representer) represent(tag string, in reflect.Value) *Node {
 	case reflect.Map:
 		return r.mapv(tag, in)
 	case reflect.Pointer:
+		defer r.enterVisit(in)()
 		return r.represent(tag, in.Elem())
 	case reflect.Struct:
 		return r.structv(tag, in)
@@ -150,6 +185,9 @@ func (r *Representer) represent(tag string, in reflect.Value) *Node {
 
 // mapv converts a Go map to a YAML mapping node with sorted keys.
 func (r *Representer) mapv(tag string, in reflect.Value) *Node {
+	if !in.IsNil() {
+		defer r.enterVisit(in)()
+	}
 	if tag == "" {
 		tag = mapTag
 	}
@@ -214,6 +252,7 @@ func (r *Representer) structv(tag string, in reflect.Value) *Node {
 	if sinfo.InlineMap >= 0 {
 		m := in.Field(sinfo.InlineMap)
 		if m.Len() > 0 {
+			defer r.enterVisit(m)()
 			r.flow = false
 			keys := keyList(m.MapKeys())
 			sort.Sort(keys)
@@ -243,6 +282,9 @@ func (r *Representer) structv(tag string, in reflect.Value) *Node {
 
 // slicev converts a Go slice or array to a YAML sequence node.
 func (r *Representer) slicev(tag string, in reflect.Value) *Node {
+	if in.Kind() == reflect.Slice && !in.IsNil() && in.Len() > 0 {
+		defer r.enterVisit(in)()
+	}
 	if tag == "" {
 		tag = seqTag
 	}

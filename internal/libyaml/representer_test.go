@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -194,6 +195,49 @@ func TestRepresenterFlowDoesNotLeakFromScalarField(t *testing.T) {
 		keyNode := doc.Content[0].Content[2]
 		if keyNode.Style&DoubleQuotedStyle != 0 {
 			t.Fatalf("expected block literal style for multiline key, got style %v", keyNode.Style)
+		}
+	})
+
+	t.Run("inline map self cycle", func(t *testing.T) {
+		type config struct {
+			Name  string
+			Extra map[string]any `yaml:",inline"`
+		}
+		c := config{Name: "a", Extra: map[string]any{}}
+		c.Extra["self"] = c
+
+		var buf bytes.Buffer
+		d, err := NewDumper(&buf)
+		if err != nil {
+			t.Fatalf("NewDumper failed: %v", err)
+		}
+		err = d.Dump(c)
+		if err == nil {
+			t.Fatal("expected cycle error, got nil")
+		}
+		if !strings.Contains(err.Error(), "encountered a cycle") {
+			t.Fatalf("expected cycle error, got: %v", err)
+		}
+	})
+
+	t.Run("shared non-cyclic inline map", func(t *testing.T) {
+		type config struct {
+			Name  string
+			Extra map[string]any `yaml:",inline"`
+		}
+		shared := map[string]any{"k": "v"}
+		pair := []config{
+			{Name: "a", Extra: shared},
+			{Name: "b", Extra: shared},
+		}
+
+		var buf bytes.Buffer
+		d, err := NewDumper(&buf)
+		if err != nil {
+			t.Fatalf("NewDumper failed: %v", err)
+		}
+		if err := d.Dump(pair); err != nil {
+			t.Fatalf("expected shared non-cyclic inline map to succeed, got: %v", err)
 		}
 	})
 }
