@@ -122,6 +122,22 @@
     a: 2
     b: 3
 
+- name: Resolved duplicates retain the last value when disabled
+  config: |
+    unique-keys: false
+  yaml: |
+    1: first
+    0x1: second
+  want: |
+    1: second
+
+- name: Equivalent keys in different mappings follow merge precedence
+  yaml: |
+    <<: {0x1: source}
+    1: target
+  want: |
+    1: target
+
 - name: Disabled using false
   config: |
     plugin: {merge-key: false}
