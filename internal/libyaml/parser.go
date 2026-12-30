@@ -256,10 +256,11 @@ type Parser struct {
 
 	flow_level int // The number of unclosed '[' and '{' indicators.
 
-	tokens          []Token // The tokens queue.
-	tokens_head     int     // The head of the tokens queue.
-	tokens_parsed   int     // The number of tokens fetched from the queue.
-	token_available bool    // Does the tokens queue contain a token ready for dequeueing.
+	token_blocks    [][]Token // Full blocks preceding the tail.
+	tokens          []Token   // The tail of the tokens queue.
+	tokens_head     int       // The head of the tokens queue.
+	tokens_parsed   int       // The number of tokens fetched from the queue.
+	token_available bool      // Does the tokens queue contain a token ready for dequeueing.
 
 	indent  int   // The current indentation level.
 	indents []int // The indentation levels stack.
@@ -1563,7 +1564,7 @@ func (parser *Parser) peekToken(out **Token) error {
 		}
 	}
 
-	token := &parser.tokens[parser.tokens_head]
+	token := parser.firstToken()
 	parser.UnfoldComments(token)
 	*out = token
 	return nil
@@ -1606,8 +1607,8 @@ func (parser *Parser) UnfoldComments(token *Token) {
 func (parser *Parser) skipToken() {
 	parser.token_available = false
 	parser.tokens_parsed++
-	parser.stream_end_produced = parser.tokens[parser.tokens_head].Type == STREAM_END_TOKEN
-	parser.tokens_head++
+	parser.stream_end_produced = parser.firstToken().Type == STREAM_END_TOKEN
+	parser.advanceToken()
 }
 
 // formatParserError creates a LoadError with the given problem message
