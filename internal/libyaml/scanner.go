@@ -2091,7 +2091,7 @@ func (parser *Parser) scanComments(scan_mark Mark) error {
 							// If dedented it's unrelated to the prior token.
 							token_mark = start_mark
 						}
-						parser.comments = append(parser.comments, Comment{
+						parser.addComment(Comment{
 							ScanMark:  scan_mark,
 							TokenMark: token_mark,
 							StartMark: start_mark,
@@ -2121,7 +2121,7 @@ func (parser *Parser) scanComments(scan_mark Mark) error {
 		if len(text) > 0 && (close_flow || column-1 < next_indent && column != start_mark.Column) {
 			// The comment at the different indentation is a foot of the
 			// preceding data rather than a head of the upcoming one.
-			parser.comments = append(parser.comments, Comment{
+			parser.addComment(Comment{
 				ScanMark:  scan_mark,
 				TokenMark: token_mark,
 				StartMark: start_mark,
@@ -2187,7 +2187,7 @@ func (parser *Parser) scanComments(scan_mark Mark) error {
 	}
 
 	if len(text) > 0 {
-		parser.comments = append(parser.comments, Comment{
+		parser.addComment(Comment{
 			ScanMark:  scan_mark,
 			TokenMark: start_mark,
 			StartMark: start_mark,
@@ -2683,7 +2683,7 @@ func (parser *Parser) scanLineComment(token_mark Mark) error {
 		break
 	}
 	if len(text) > 0 {
-		parser.comments = append(parser.comments, Comment{
+		parser.addComment(Comment{
 			ScanMark:  token_mark,
 			TokenMark: token_mark,
 			StartMark: start_mark,
@@ -3695,6 +3695,19 @@ func (parser *Parser) unrollIndent(column int, scan_mark Mark) error {
 		parser.indents = parser.indents[:len(parser.indents)-1]
 	}
 	return nil
+}
+
+// addComment appends a comment to the queue.
+// Like insertToken, it reuses the slots of comments that are already folded
+// into the parser, so the queue does not grow with the length of the stream.
+func (parser *Parser) addComment(comment Comment) {
+	if parser.comments_head > 0 &&
+		len(parser.comments) == cap(parser.comments) {
+		n := copy(parser.comments, parser.comments[parser.comments_head:])
+		parser.comments = parser.comments[:n]
+		parser.comments_head = 0
+	}
+	parser.comments = append(parser.comments, comment)
 }
 
 // insertToken inserts a token into the queue at the specified position.
