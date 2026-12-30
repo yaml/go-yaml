@@ -9,6 +9,7 @@ package libyaml
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"go.yaml.in/yaml/v4/internal/testutil/assert"
@@ -136,4 +137,32 @@ func runParseErrorTest(t *testing.T, tc TestCase) {
 	} else {
 		assert.Truef(t, parserErr == nil, "Expected no parser error, but got %v", parserErr)
 	}
+}
+
+// TestParseCommentQueueStaysShort verifies that the comment queue holds only
+// the comments that wait for their token, not every comment of the stream.
+// The queue is internal state, which the YAML test data can't reach.
+func TestParseCommentQueueStaysShort(t *testing.T) {
+	const documents = 100
+	document := "---\n# head\na: 1 # line\n# foot\n\n" +
+		"b:\n- c # line\n# dedented\n- {d: 2} # line\n"
+	parser := NewParser()
+	parser.SetInputString([]byte(strings.Repeat(document, documents)))
+
+	comments := 0
+	var event Event
+	for event.Type != STREAM_END_EVENT {
+		err := parser.Parse(&event)
+		assert.NoErrorf(t, err, "Parse() error: %v", err)
+		for _, comment := range [][]byte{
+			event.HeadComment, event.LineComment, event.FootComment,
+		} {
+			if len(comment) > 0 {
+				comments++
+			}
+		}
+		assert.Truef(t, cap(parser.comments) <= 8,
+			"comment queue grew to capacity %d", cap(parser.comments))
+	}
+	assert.Equal(t, 6*documents, comments)
 }
