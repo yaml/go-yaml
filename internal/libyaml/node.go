@@ -276,9 +276,7 @@ func shouldUseLiteralStyle(s string) bool {
 // SetString is a convenience function that sets the node to a string value
 // and defines its style in a pleasant way depending on its content.
 func (n *Node) SetString(s string) {
-	if n.Kind != 0 && n.Kind != ScalarNode {
-		n.Style = 0 // a collection style has no meaning for a scalar
-	}
+	n.Style = 0 // a reused node must not keep its old style
 	n.Kind = ScalarNode
 	n.Content = nil
 	n.Alias = nil

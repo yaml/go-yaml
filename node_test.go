@@ -202,6 +202,13 @@ func TestSetStringReplacesNonScalarContent(t *testing.T) {
 	}
 }
 
+func TestSetStringResetsStyleOnReuse(t *testing.T) {
+	var node yaml.Node
+	node.SetString("line 1\nline 2")
+	node.SetString("simple")
+	assert.Equal(t, yaml.Style(0), node.Style)
+}
+
 var nodeEncodeDecodeTests = []struct {
 	value any
 	yaml  string
