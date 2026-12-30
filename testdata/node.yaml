@@ -2767,6 +2767,106 @@
           - {kind: Scalar, text: d, foot: '# c2'}
           - {kind: Scalar, tag: '!!int', text: '3'}
 
+# Comments after a nested block
+- node-test:
+    name: foot comment of a mapping key after a nested sequence
+    roundtrip: true
+    yaml: "a:\n  b:\n    - c\n    - d\n  # e\nf: g\n"
+    node:
+      kind: Document
+      content:
+      - kind: Mapping
+        content:
+        - {kind: Scalar, text: a}
+        - kind: Mapping
+          content:
+          - {kind: Scalar, text: b, foot: '# e'}
+          - kind: Sequence
+            content:
+            - {kind: Scalar, text: c}
+            - {kind: Scalar, text: d}
+        - {kind: Scalar, text: f}
+        - {kind: Scalar, text: g}
+
+- node-test:
+    name: foot comment of the last item in a nested sequence
+    roundtrip: true
+    yaml: "a:\n  b:\n    - c\n    - d\n    # e\nf: g\n"
+    node:
+      kind: Document
+      content:
+      - kind: Mapping
+        content:
+        - {kind: Scalar, text: a}
+        - kind: Mapping
+          content:
+          - {kind: Scalar, text: b}
+          - kind: Sequence
+            content:
+            - {kind: Scalar, text: c}
+            - {kind: Scalar, text: d, foot: '# e'}
+        - {kind: Scalar, text: f}
+        - {kind: Scalar, text: g}
+
+- node-test:
+    name: foot comments at every level of nested mappings
+    roundtrip: true
+    yaml: "a:\n  b:\n    c:\n      d: e\n      # d1\n    # c1\n  # b1\nf: g\n"
+    node:
+      kind: Document
+      content:
+      - kind: Mapping
+        content:
+        - {kind: Scalar, text: a}
+        - kind: Mapping
+          content:
+          - {kind: Scalar, text: b, foot: '# b1'}
+          - kind: Mapping
+            content:
+            - {kind: Scalar, text: c, foot: '# c1'}
+            - kind: Mapping
+              content:
+              - {kind: Scalar, text: d, foot: '# d1'}
+              - {kind: Scalar, text: e}
+        - {kind: Scalar, text: f}
+        - {kind: Scalar, text: g}
+
+- node-test:
+    name: comment and empty line between mappings in a sequence
+    encode: false
+    yaml: "- a: b\n# - c: d\n\n- e: f\n"
+    node:
+      kind: Document
+      content:
+      - kind: Sequence
+        content:
+        - kind: Mapping
+          content:
+          - {kind: Scalar, text: a}
+          - {kind: Scalar, text: b}
+        - kind: Mapping
+          head: "# - c: d\n"
+          content:
+          - {kind: Scalar, text: e}
+          - {kind: Scalar, text: f}
+
+- node-test:
+    name: comment and empty line between nested sequences
+    encode: false
+    yaml: "- - - a\n  # b\n\n- c\n- d\n"
+    node:
+      kind: Document
+      content:
+      - kind: Sequence
+        content:
+        - kind: Sequence
+          content:
+          - kind: Sequence
+            content:
+            - {kind: Scalar, text: a}
+        - {kind: Scalar, text: c, head: "# b\n"}
+        - {kind: Scalar, text: d}
+
 # Nested empty collections
 - node-test:
     name: empty mapping in mapping

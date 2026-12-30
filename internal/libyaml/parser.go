@@ -264,6 +264,8 @@ type Parser struct {
 	indent  int   // The current indentation level.
 	indents []int // The indentation levels stack.
 
+	indent_types []TokenType // The block start token of each level in indents.
+
 	block_indent_tab Mark // First tab before a possible block collection.
 
 	simple_key_allowed  bool        // May a simple key occur at the current position?
@@ -1092,6 +1094,12 @@ func (parser *Parser) parseBlockSequenceEntry(event *Event, first bool) error {
 		}
 
 		parser.skipToken()
+		// The scanner's lookahead has always queued the following token.
+		if len(parser.FootComment) > 0 &&
+			parser.tokens_head < len(parser.tokens) &&
+			parser.tokens[parser.tokens_head].Type == BLOCK_ENTRY_TOKEN {
+			parser.moveFootToHead()
+		}
 		return nil
 	}
 
@@ -1590,6 +1598,10 @@ func (parser *Parser) UnfoldComments(token *Token) {
 				parser.FootComment = append(parser.FootComment, '\n')
 			}
 			parser.FootComment = append(parser.FootComment, comment.Foot...)
+			if token.Type == BLOCK_ENTRY_TOKEN &&
+				comment.TokenMark.Index < token.StartMark.Index {
+				parser.moveFootToHead()
+			}
 		}
 		if len(comment.Line) > 0 {
 			if len(parser.LineComment) > 0 {
@@ -1600,6 +1612,19 @@ func (parser *Parser) UnfoldComments(token *Token) {
 		*comment = Comment{}
 		parser.comments_head++
 	}
+}
+
+// moveFootToHead keeps a foot comment between two sequence entries above the
+// second one.
+// The nested block that ended the first entry has no event left to hold it,
+// and as a foot it would be written inside the second entry.
+func (parser *Parser) moveFootToHead() {
+	if len(parser.HeadComment) > 0 {
+		parser.HeadComment = append(parser.HeadComment, '\n')
+	}
+	parser.HeadComment = append(parser.HeadComment, parser.FootComment...)
+	parser.HeadComment = append(parser.HeadComment, '\n')
+	parser.FootComment = nil
 }
 
 // Remove the next token from the queue (must be called after peek_token).
