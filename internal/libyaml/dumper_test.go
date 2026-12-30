@@ -97,6 +97,33 @@ func (w *countingWriter) Write(p []byte) (int, error) {
 	return w.Builder.Write(p)
 }
 
+// TestDumper_FlushesSmallDocuments verifies that a document too small to fill
+// the output buffer is written before Dump returns, in a single write.
+func TestDumper_FlushesSmallDocuments(t *testing.T) {
+	for _, items := range []int{
+		1,  // fits into the initial buffer
+		50, // grows the buffer, but stays below its maximum size
+	} {
+		want := strings.Repeat("- some words\n", items)
+		assert.Truef(t, len(want) < max_output_buffer_size,
+			"%d bytes fill the buffer", len(want))
+
+		in := make([]string, items)
+		for i := range in {
+			in[i] = "some words"
+		}
+
+		var w countingWriter
+		d, err := NewDumper(&w)
+		assert.NoError(t, err)
+
+		// No Close here: it would flush as well.
+		assert.NoError(t, d.Dump(in))
+		assert.Equal(t, want, w.String())
+		assert.Equal(t, 1, w.writes)
+	}
+}
+
 // TestDumper_WritesInLargeChunks verifies that a Dumper doesn't call the
 // writer for every few words of a large document, and that each document
 // still reaches the writer before Dump returns.
