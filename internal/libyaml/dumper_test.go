@@ -85,3 +85,43 @@ func TestDumpWithAllDocuments_NonSlice(t *testing.T) {
 	assert.NotNil(t, err)
 	assert.ErrorMatches(t, ".*WithAllDocuments requires a slice input.*", err)
 }
+
+// countingWriter records the output and the number of Write calls.
+type countingWriter struct {
+	strings.Builder
+	writes int
+}
+
+func (w *countingWriter) Write(p []byte) (int, error) {
+	w.writes++
+	return w.Builder.Write(p)
+}
+
+// TestDumper_WritesInLargeChunks verifies that a Dumper doesn't call the
+// writer for every few words of a large document, and that each document
+// still reaches the writer before Dump returns.
+// The YAML test data has no way to count the calls.
+func TestDumper_WritesInLargeChunks(t *testing.T) {
+	const items = 10000
+	in := make([]string, items)
+	for i := range in {
+		in[i] = "some words"
+	}
+	want := strings.Repeat("- some words\n", items)
+
+	var w countingWriter
+	d, err := NewDumper(&w)
+	assert.NoError(t, err)
+
+	assert.NoError(t, d.Dump("small"))
+	assert.Equal(t, "small\n", w.String())
+	assert.Equal(t, 1, w.writes)
+
+	assert.NoError(t, d.Dump(in))
+	assert.Equal(t, "small\n---\n"+want, w.String())
+	assert.Truef(t, w.writes <= 40,
+		"%d bytes took %d writes", len(want), w.writes)
+
+	assert.NoError(t, d.Close())
+	assert.Equal(t, "small\n---\n"+want, w.String())
+}

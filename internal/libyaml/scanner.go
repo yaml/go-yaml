@@ -499,8 +499,11 @@ const (
 	// It should be possible to decode the whole raw buffer.
 	input_buffer_size = input_raw_buffer_size * 3
 
-	// The size of the output buffer.
+	// The initial size of the output buffer.
 	output_buffer_size = 128
+
+	// The size at which a full output buffer is flushed instead of grown.
+	max_output_buffer_size = 4096
 
 	// The size of other stacks and queues.
 	initial_stack_size  = 16
