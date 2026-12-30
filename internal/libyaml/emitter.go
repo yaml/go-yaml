@@ -1759,10 +1759,8 @@ func (emitter *Emitter) writeIndent() error {
 }
 
 func (emitter *Emitter) putIndent(value byte, width int) error {
-	if emitter.buffer_pos+5 >= len(emitter.buffer) {
-		if err := emitter.flush(); err != nil {
-			return err
-		}
+	if err := emitter.flushIfNeeded(); err != nil {
+		return err
 	}
 	emitter.buffer[emitter.buffer_pos] = value
 	emitter.buffer_pos++
@@ -2347,10 +2345,8 @@ func (emitter *Emitter) flushIfNeeded() error {
 
 // Put a character to the output buffer.
 func (emitter *Emitter) put(value byte) error {
-	if emitter.buffer_pos+5 >= len(emitter.buffer) {
-		if err := emitter.flush(); err != nil {
-			return err
-		}
+	if err := emitter.flushIfNeeded(); err != nil {
+		return err
 	}
 	emitter.buffer[emitter.buffer_pos] = value
 	emitter.buffer_pos++
@@ -2360,10 +2356,8 @@ func (emitter *Emitter) put(value byte) error {
 
 // Put a line break to the output buffer.
 func (emitter *Emitter) putLineBreak() error {
-	if emitter.buffer_pos+5 >= len(emitter.buffer) {
-		if err := emitter.flush(); err != nil {
-			return err
-		}
+	if err := emitter.flushIfNeeded(); err != nil {
+		return err
 	}
 	switch emitter.line_break {
 	case CR_BREAK:
@@ -2392,10 +2386,8 @@ func (emitter *Emitter) putLineBreak() error {
 
 // Copy a character from a string into buffer.
 func (emitter *Emitter) write(s []byte, i *int) error {
-	if emitter.buffer_pos+5 >= len(emitter.buffer) {
-		if err := emitter.flush(); err != nil {
-			return err
-		}
+	if err := emitter.flushIfNeeded(); err != nil {
+		return err
 	}
 	p := emitter.buffer_pos
 	w := width(s[*i])
