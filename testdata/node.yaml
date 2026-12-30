@@ -250,6 +250,45 @@
           - kind: Scalar
             text: d
 - node-test:
+    name: line comment on a literal block key
+    yaml: |
+      ? | # key
+        multi
+        line
+        key
+      : value
+    roundtrip: true
+    node:
+      kind: Document
+      content:
+      - kind: Mapping
+        content:
+        - kind: Scalar
+          style: Literal
+          text: "multi\nline\nkey\n"
+          line: '# key'
+        - kind: Scalar
+          text: value
+- node-test:
+    name: line comments on a folded block key and its value
+    yaml: |
+      ? >- # key
+        multi line key
+      : value # value
+    roundtrip: true
+    node:
+      kind: Document
+      content:
+      - kind: Mapping
+        content:
+        - kind: Scalar
+          style: Folded
+          text: multi line key
+          line: '# key'
+        - kind: Scalar
+          text: value
+          line: '# value'
+- node-test:
     name: simple anchor and alias
     decode: true
     encode: false
