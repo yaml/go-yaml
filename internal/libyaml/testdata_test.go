@@ -296,12 +296,12 @@ type TokenSpec struct {
 
 // EmitterConfig specifies emitter configuration
 type EmitterConfig struct {
-	Canonical             bool   `yaml:"canonical"`
-	Indent                int    `yaml:"indent"`
-	Width                 int    `yaml:"width"`
-	Unicode               bool   `yaml:"unicode"`
-	LineBreak             string `yaml:"line_break"`
-	CompactSequenceIndent bool   `yaml:"compact_sequence_indent"`
+	Canonical bool   `yaml:"canonical"`
+	Indent    int    `yaml:"indent"`
+	Width     int    `yaml:"width"`
+	Unicode   bool   `yaml:"unicode"`
+	LineBreak string `yaml:"line_break"`
+	Compact   bool   `yaml:"compact"`
 }
 
 // SetupSpec specifies test setup
@@ -904,7 +904,7 @@ func ConfigureEmitter(emitter *Emitter, config EmitterConfig) {
 			emitter.SetLineBreak(CRLN_BREAK)
 		}
 	}
-	if config.CompactSequenceIndent {
+	if config.Compact {
 		emitter.CompactSequenceIndent = true
 	}
 }
