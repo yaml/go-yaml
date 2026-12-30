@@ -286,7 +286,13 @@ func (n *Node) SetString(s string) {
 	}
 	if shouldUseLiteralStyle(n.Value) {
 		n.Style = LiteralStyle
+	} else {
+		n.Style = 0 // reset to default value in case Node is reused
 	}
+	// other resets in case Node is reused
+	n.Content = nil // a scalar has no Content
+	n.Alias = nil   // a scalar is not an alias
+	n.Stream = nil  // a scalar is not a stream
 }
 
 // Decode decodes the node and stores its data into the value pointed to by v.

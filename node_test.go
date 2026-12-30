@@ -180,6 +180,35 @@ func TestSetString(t *testing.T) {
 	}
 }
 
+func TestSetStringReplacesNonScalarContent(t *testing.T) {
+	child := &yaml.Node{Kind: yaml.ScalarNode, Value: "old"}
+	cases := map[string]yaml.Node{
+		"sequence": {Kind: yaml.SequenceNode, Style: yaml.FlowStyle, Content: []*yaml.Node{child}},
+		"alias":    {Kind: yaml.AliasNode, Alias: child},
+		"stream":   {Kind: yaml.StreamNode, Stream: &yaml.Stream{}},
+	}
+	for name, node := range cases {
+		t.Run(name, func(t *testing.T) {
+			node.HeadComment = "# keep"
+			node.SetString("new")
+			assert.Equal(t, yaml.ScalarNode, node.Kind)
+			assert.Equal(t, "new", node.Value)
+			assert.Equal(t, yaml.Style(0), node.Style)
+			if node.Content != nil || node.Alias != nil || node.Stream != nil {
+				t.Errorf("scalar retained non-scalar content: %+v", node)
+			}
+			assert.Equal(t, "# keep", node.HeadComment)
+		})
+	}
+}
+
+func TestSetStringResetsStyleOnReuse(t *testing.T) {
+	var node yaml.Node
+	node.SetString("line 1\nline 2")
+	node.SetString("simple")
+	assert.Equal(t, yaml.Style(0), node.Style)
+}
+
 var nodeEncodeDecodeTests = []struct {
 	value any
 	yaml  string
