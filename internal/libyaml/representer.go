@@ -26,7 +26,10 @@ type keyList []reflect.Value
 // Representer converts Go values to YAML node trees with configurable
 // formatting options.
 type Representer struct {
-	flow                  bool
+	flow bool
+	// nodeCopies maps caller *Node values to their copies for one Represent
+	// call, so nodes shared between values keep their identity in the copy.
+	nodeCopies            map[*Node]*Node
 	Indent                int
 	lineWidth             int
 	explicitStart         bool
@@ -53,13 +56,17 @@ func NewRepresenter(opts *Options) *Representer {
 // This is the primary method for the Representer stage in the dump pipeline.
 func (r *Representer) Represent(tag string, in reflect.Value) *Node {
 	r.flow = false
+	r.nodeCopies = map[*Node]*Node{}
+	// Drop the copy map when this call returns; it only lives for one Represent.
+	defer func() { r.nodeCopies = nil }()
 	var node *Node
 	if in.IsValid() {
 		node, _ = in.Interface().(*Node)
 	}
 	if node != nil && node.Kind == DocumentNode {
-		// Already a document node, return as-is
-		return node
+		// Already a document node. Copy it so that the later Desolver
+		// stage does not mutate the caller's tree.
+		return cloneNodeTreeWith(node, r.nodeCopies)
 	} else {
 		// Wrap the represented value in a document node
 		contentNode := r.represent(tag, in)
@@ -426,8 +433,40 @@ func (r *Representer) nilv() *Node {
 
 // nodev returns a node value as-is without conversion.
 func (r *Representer) nodev(in reflect.Value) *Node {
-	// Return the node as-is - no conversion needed
-	return in.Interface().(*Node)
+	// Copy the node so that later stages do not mutate the caller's tree.
+	if r.nodeCopies == nil {
+		r.nodeCopies = map[*Node]*Node{}
+	}
+	return cloneNodeTreeWith(in.Interface().(*Node), r.nodeCopies)
+}
+
+// cloneNodeTree returns a copy of the graph reachable from n through Content
+// and Alias edges. Each node reachable more than once is copied once, so
+// shared subtrees and alias identity (an Alias pointing at a node that is
+// also in Content) are preserved, and cyclic graphs terminate.
+func cloneNodeTree(n *Node) *Node {
+	return cloneNodeTreeWith(n, map[*Node]*Node{})
+}
+
+func cloneNodeTreeWith(n *Node, copies map[*Node]*Node) *Node {
+	if n == nil {
+		return nil
+	}
+	if c, ok := copies[n]; ok {
+		return c
+	}
+	c := *n
+	copies[n] = &c
+	if n.Content != nil {
+		c.Content = make([]*Node, len(n.Content))
+		for i, child := range n.Content {
+			c.Content[i] = cloneNodeTreeWith(child, copies)
+		}
+	}
+	if n.Alias != nil {
+		c.Alias = cloneNodeTreeWith(n.Alias, copies)
+	}
+	return &c
 }
 
 // Len returns the number of keys in the list.
