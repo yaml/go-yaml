@@ -2335,11 +2335,27 @@ func (emitter *Emitter) writeComment(comment []byte) error {
 	return nil
 }
 
-// Flush the buffer if needed.
+// Make room for the next character if needed.
 func (emitter *Emitter) flushIfNeeded() error {
 	if emitter.buffer_pos+5 >= len(emitter.buffer) {
+		return emitter.growOrFlush()
+	}
+	return nil
+}
+
+// growOrFlush doubles a full buffer until it reaches its maximum size and
+// flushes it from then on.
+// A short document gets by with a small buffer, and a long one doesn't call
+// the write handler every few words.
+// It is apart from flushIfNeeded, which runs for every character, to keep that
+// one small enough to be inlined.
+func (emitter *Emitter) growOrFlush() error {
+	if len(emitter.buffer) >= max_output_buffer_size {
 		return emitter.flush()
 	}
+	buffer := make([]byte, 2*len(emitter.buffer))
+	copy(buffer, emitter.buffer[:emitter.buffer_pos])
+	emitter.buffer = buffer
 	return nil
 }
 
