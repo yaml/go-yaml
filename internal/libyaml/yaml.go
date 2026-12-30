@@ -389,6 +389,9 @@ type Token struct {
 	// The start/end of the token.
 	StartMark, EndMark Mark
 
+	// SyntheticPosition reports that token input supplied no source position.
+	SyntheticPosition bool
+
 	// The stream encoding (for STREAM_START_TOKEN).
 	encoding Encoding
 
