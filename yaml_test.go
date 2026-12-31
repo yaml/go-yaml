@@ -946,6 +946,25 @@ func TestUnmarshalNaN(t *testing.T) {
 	assert.True(t, math.IsNaN(float64(value32["notanum"])))
 }
 
+func TestByteSliceMarshalUnmarshal(t *testing.T) {
+	// []byte is represented as a string scalar (or !!binary when it is not
+	// valid UTF-8), matching v3, rather than a sequence of integers.
+	out, err := yaml.Marshal(map[string][]byte{"v": []byte("hello")})
+	assert.NoError(t, err)
+	assert.Equal(t, "v: hello\n", string(out))
+
+	out, err = yaml.Marshal(map[string][]byte{"v": {0xff, 0x00}})
+	assert.NoError(t, err)
+	assert.Equal(t, "v: !!binary /wA=\n", string(out))
+
+	var decoded map[string][]byte
+	assert.NoError(t, yaml.Unmarshal([]byte("v: hello\n"), &decoded))
+	assert.Equal(t, "hello", string(decoded["v"]))
+
+	assert.NoError(t, yaml.Unmarshal(out, &decoded))
+	assert.True(t, bytes.Equal([]byte{0xff, 0x00}, decoded["v"]))
+}
+
 func TestUnmarshalErrorsFromYAML(t *testing.T) {
 	datatest.RunTestCases(t, func() ([]map[string]any, error) {
 		return datatest.LoadTestCasesFromFile("testdata/unmarshal_errors.yaml", libyaml.LoadAny)

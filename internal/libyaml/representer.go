@@ -126,6 +126,16 @@ func (r *Representer) represent(tag string, in reflect.Value) *Node {
 	case reflect.Struct:
 		return r.structv(tag, in)
 	case reflect.Slice, reflect.Array:
+		if in.Kind() == reflect.Slice && in.Type().Elem().Kind() == reflect.Uint8 && tag != seqTag {
+			// []byte is represented as a string scalar, or as !!binary
+			// when it is not valid UTF-8 (handled by stringv), matching
+			// the !!binary decoding support in the constructor.
+			b := make([]byte, in.Len())
+			for i := range b {
+				b[i] = byte(in.Index(i).Uint())
+			}
+			return r.stringv("", reflect.ValueOf(string(b)))
+		}
 		return r.slicev(tag, in)
 	case reflect.String:
 		return r.stringv(tag, in)

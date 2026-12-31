@@ -189,6 +189,13 @@ func (c *Constructor) constructStr(n *Node, resolved any, out reflect.Value) boo
 	case reflect.String:
 		out.SetString(n.Value)
 		return true
+	case reflect.Slice:
+		// A plain string scalar decodes into []byte as its raw bytes,
+		// mirroring how []byte is represented when marshaling.
+		if out.Type().Elem().Kind() == reflect.Uint8 {
+			out.SetBytes([]byte(n.Value))
+			return true
+		}
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		// Handle time.Duration parsing from strings like "3s", "1m",
 		// etc.
