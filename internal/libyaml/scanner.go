@@ -3617,6 +3617,7 @@ func (parser *Parser) rollIndent(column, number int, typ TokenType, mark Mark) e
 		// Push the current indentation level to the stack and set the new
 		// indentation level.
 		parser.indents = append(parser.indents, parser.indent)
+		parser.indent_types = append(parser.indent_types, typ)
 		parser.indent = column
 		if err := parser.depthCheck(len(parser.indents), &DepthContext{Kind: DepthKindBlock}); err != nil {
 			return parser.formatScannerErrorContext(
@@ -3649,6 +3650,7 @@ func (parser *Parser) unrollIndent(column int, scan_mark Mark) error {
 
 	block_mark := scan_mark
 	block_mark.Index--
+	innermost := parser.indent
 
 	// Loop through the indentation levels in the stack.
 	for parser.indent > column {
@@ -3658,6 +3660,7 @@ func (parser *Parser) unrollIndent(column int, scan_mark Mark) error {
 		//      backwards for recent comments that were at the same
 		//      indent as the block that is ending now.
 		stop_index := block_mark.Index
+		block_type := parser.indent_types[len(parser.indent_types)-1]
 		for i := len(parser.comments) - 1; i >= 0; i-- {
 			comment := &parser.comments[i]
 
@@ -3674,6 +3677,12 @@ func (parser *Parser) unrollIndent(column int, scan_mark Mark) error {
 				// But maybe there's a former comment at that
 				// same indent level, so keep searching.
 				block_mark = comment.StartMark
+				if parser.indent < innermost &&
+					block_type == BLOCK_MAPPING_START_TOKEN {
+					// The comment follows a nested block, so it is
+					// a foot of this mapping, not of the last token.
+					comment.TokenMark = comment.StartMark
+				}
 			}
 
 			// While the end of the former comment matches with
@@ -3693,6 +3702,7 @@ func (parser *Parser) unrollIndent(column int, scan_mark Mark) error {
 		// Pop the indentation level.
 		parser.indent = parser.indents[len(parser.indents)-1]
 		parser.indents = parser.indents[:len(parser.indents)-1]
+		parser.indent_types = parser.indent_types[:len(parser.indent_types)-1]
 	}
 	return nil
 }
