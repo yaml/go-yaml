@@ -4,7 +4,7 @@ The go-yaml v4 plugin system lets applications replace selected processing
 stages without adding optional dependencies to the core module.
 
 A plugin API defines a role such as `yaml-parser`,
-`loader-limits`, `merge-key`, `tab-indent`, or `error-format`.
+`loader-limits`, `merge-key`, `tab-indent`, `node-end`, or `error-format`.
 Each API can have several named implementations.
 The current implementations are:
 
@@ -17,6 +17,7 @@ The current implementations are:
 | `loader-limits` | `loader-limits` | `plugin/loaderlimits` | yes |
 | `tab-indent` | `tab-indent` | `plugin/tabindent` | no |
 | `alias-data` | `alias-data` | `plugin/aliasdata` | yes |
+| `node-end` | `node-end` | `plugin/nodeend` | no |
 
 Tab indentation is opt-in.
 Default Alias-Data behavior keeps anchors within each document; explicitly
@@ -270,6 +271,22 @@ output, err := yaml.Dump(value, yaml.WithPlugin(plugin))
 
 Configuration accepts `mode` (`auto` or `tabs`), `load` (`auto`, `spaces`, or
 `tabs`), `dump` (`spaces` or `tabs`), and `auto` (`document` or `stream`).
+
+## Node-end plugin
+
+The [node-end](plugin/node-end.md) plugin records where each node ends in the
+source.
+A `yaml.Node` holds where it starts, in `Line` and `Column`.
+
+```go
+ends := nodeend.New()
+var doc yaml.Node
+err := yaml.Load(input, &doc, yaml.WithPlugin(ends))
+line, column, ok := ends.End(doc.Content[0])
+```
+
+The plugin is selected in Go only, since the caller reads the positions from
+the plugin value.
 
 ## Named configuration
 

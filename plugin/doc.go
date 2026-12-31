@@ -24,6 +24,9 @@
 // Tab indentation plugin (plugin/tabindent), API tab-indent:
 //   - Tab-aware structural indentation for loading and dumping
 //
+// Node-end plugin (plugin/nodeend), API node-end:
+//   - Records where each node ends in the source
+//
 // Reference YAML-parser plugin (plugin/yamlparser/reference), API yaml-parser:
 //   - Optional YAMLStar reference parser implementation
 //

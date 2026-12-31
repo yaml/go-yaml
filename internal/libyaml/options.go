@@ -72,6 +72,10 @@ type Options struct {
 	// AliasCheck is called to verify the number of aliases relative to constructs.
 	AliasCheck func(aliasCount, constructCount int) error
 
+	// NodeEnd is called with the end position of each node as it is composed
+	// (set by WithPlugin with a node-end plugin).
+	NodeEnd func(n *Node, line, column int)
+
 	// allowLegacyTrailingContent is an unexported flag used internally
 	// to enable the legacy behavior of allowing trailing content after a document.
 	//

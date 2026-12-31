@@ -327,6 +327,7 @@ type DepthContext = libyaml.DepthContext
 //   - ParserPlugin: Supplies a complete YAML event stream
 //   - TabIndentPlugin: Enables tab-aware loading and tab-indented dumping
 //   - ErrorFormatPlugin: Customizes load and dump error message formatting
+//   - NodeEndPlugin: Receives the end position of each composed node
 //
 // Example:
 //
@@ -381,6 +382,13 @@ func WithPlugin(plugins ...any) Option {
 					return err
 				}
 				o.IndentConfig = &config
+				registered = true
+			}
+			if ends, ok := p.(NodeEndPlugin); ok {
+				if o.NodeEnd != nil {
+					return errors.New("yaml: multiple node-end plugins")
+				}
+				o.NodeEnd = ends.NodeEnd
 				registered = true
 			}
 			if ep, ok := p.(ErrorFormatPlugin); ok {
