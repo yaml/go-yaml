@@ -2767,6 +2767,61 @@
           - {kind: Scalar, text: d, foot: '# c2'}
           - {kind: Scalar, tag: '!!int', text: '3'}
 
+# Comments at the start of the stream
+- node-test:
+    name: comment and empty line after the first document start
+    encode: false
+    yaml: "---\n# head\n\na: b\nc: d\n"
+    node:
+      kind: Document
+      content:
+      - kind: Mapping
+        content:
+        - {kind: Scalar, text: a, head: "# head\n"}
+        - {kind: Scalar, text: b}
+        - {kind: Scalar, text: c}
+        - {kind: Scalar, text: d}
+
+- node-test:
+    name: comment and empty line after an empty first line
+    encode: false
+    yaml: "\n# head\n\na: b\nc: d\n"
+    node:
+      kind: Document
+      head: '# head'
+      content:
+      - kind: Mapping
+        content:
+        - {kind: Scalar, text: a}
+        - {kind: Scalar, text: b}
+        - {kind: Scalar, text: c}
+        - {kind: Scalar, text: d}
+
+- node-test:
+    name: comment and empty line before a flow mapping
+    encode: false
+    yaml: "---\n# head\n\n{a: b}\n"
+    node:
+      kind: Document
+      content:
+      - kind: Mapping
+        style: Flow
+        head: "# head\n"
+        content:
+        - {kind: Scalar, text: a}
+        - {kind: Scalar, text: b}
+
+- node-test:
+    name: foot comment of content on the first line
+    yaml: "- a # line\n# foot\n\n- b\n"
+    node:
+      kind: Document
+      content:
+      - kind: Sequence
+        content:
+        - {kind: Scalar, text: a, line: '# line', foot: '# foot'}
+        - {kind: Scalar, text: b}
+
 # Nested empty collections
 - node-test:
     name: empty mapping in mapping
