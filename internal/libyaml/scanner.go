@@ -2049,8 +2049,11 @@ func (parser *Parser) scanComments(scan_mark Mark) error {
 	// still be considered as a foot of the prior content.
 	// If there's some content in the currently parsed line, then
 	// the foot is the line below it.
+	// At the start of the stream there's no prior content, so a comment
+	// there is always a head.
 	foot_line := -1
-	if scan_mark.Line > 0 {
+	if scan_mark.Line > 1 || token.Type != STREAM_START_TOKEN &&
+		token.Type != DOCUMENT_START_TOKEN {
 		foot_line = parser.mark.Line - parser.newlines + 1
 		if parser.newlines == 0 && parser.mark.Column > 1 {
 			foot_line++
